@@ -1,0 +1,6 @@
+{
+  "name": "PixoPet",
+  "description": "Mascota virtual retro pixel art tipo tamagotchi con evoluciones, minijuegos, ciclo de vida y recordatorios de cuidado.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

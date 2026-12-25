@@ -1,0 +1,27 @@
+<resources>
+    <string name="app_name">PixoPet</string>
+    <string name="notif_channel_name">Recordatorios de PixoPet</string>
+    <string name="notif_channel_desc">Avisos cuando tu mascota virtual necesita comida, juego, limpieza o cuidados urgentes.</string>
+    <string name="nav_pet">Mascota</string>
+    <string name="nav_dex">Evolución</string>
+    <string name="nav_memorial">Recuerdos</string>
+    <string name="nav_settings">Ajustes</string>
+    <string name="action_feed">Comer</string>
+    <string name="action_play">Jugar</string>
+    <string name="action_clean">Limpiar</string>
+    <string name="action_medicine">Cura</string>
+    <string name="action_sleep">Dormir</string>
+    <string name="action_wake">Despertar</string>
+    <string name="action_stats">Estado</string>
+    <string name="btn_new_egg">Nuevo huevo</string>
+    <string name="notif_permission_title">Activar recordatorios</string>
+    <string name="notif_permission_body">Permite las notificaciones para recibir avisos cuando tu mascota tenga hambre, sueño o necesite cuidados.</string>
+    <string name="notif_permission_allow">Permitir</string>
+    <string name="notif_permission_later">Ahora no</string>
+    <string name="cd_pet_screen">Pantalla LCD de tu mascota virtual</string>
+    <string name="cd_btn_a">Botón físico A, mover a la izquierda o cambiar opción</string>
+    <string name="cd_btn_b">Botón físico B, confirmar o realizar acción</string>
+    <string name="cd_btn_c">Botón físico C, mover a la derecha o cancelar</string>
+    <string name="cd_sound_toggle">Alternar sonido retro</string>
+    <string name="cd_alert_bell">Estado de alertas de cuidado</string>
+</resources>
