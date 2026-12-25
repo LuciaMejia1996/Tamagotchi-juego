@@ -61,6 +61,7 @@ fun SettingsScreen(
     onSelectSpeed: (CareSpeed) -> Unit,
     onToggleNotifs: (Boolean) -> Unit,
     onToggleSound: (Boolean) -> Unit,
+    onTestSound: () -> Unit,
     onToggleVibration: (Boolean) -> Unit,
     onTestNotification: () -> Unit,
     onNewEgg: () -> Unit,
@@ -227,6 +228,12 @@ fun SettingsScreen(
                         onCheckedChange = onToggleSound,
                         testTag = "toggle_sound"
                     )
+                    OutlinedButton(
+                        onClick = onTestSound,
+                        modifier = Modifier.fillMaxWidth().testTag("test_sound_btn")
+                    ) {
+                        Text("Probar sonido retro", style = MaterialTheme.typography.labelLarge, color = palette.ink)
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,

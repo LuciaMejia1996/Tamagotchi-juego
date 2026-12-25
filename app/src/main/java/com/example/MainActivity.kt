@@ -1,6 +1,7 @@
 package com.example
 
 import android.Manifest
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -66,6 +67,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        volumeControlStream = AudioManager.STREAM_MUSIC
         enableEdgeToEdge()
         setContent {
             val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -214,6 +216,7 @@ private fun PixoPetRoot(viewModel: PixoPetViewModel) {
                         onSelectSpeed = { viewModel.setCareSpeed(it) },
                         onToggleNotifs = { viewModel.setNotificationsEnabled(it) },
                         onToggleSound = { viewModel.setSoundEnabled(it) },
+                        onTestSound = { viewModel.testSound() },
                         onToggleVibration = { viewModel.setVibrationEnabled(it) },
                         onTestNotification = { viewModel.sendTestNotification() },
                         onNewEgg = { viewModel.startNewEgg() }

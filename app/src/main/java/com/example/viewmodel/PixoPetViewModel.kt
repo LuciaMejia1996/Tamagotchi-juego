@@ -71,7 +71,7 @@ class PixoPetViewModel(application: Application) : AndroidViewModel(application)
     private val db = PixoPetDatabase.getInstance(application)
     private val repository = PetRepository(db.petDao())
     private val settingsRepository = SettingsRepository(application)
-    val soundPlayer = RetroSoundPlayer()
+    val soundPlayer = RetroSoundPlayer(application)
 
     private val _currentTab = MutableStateFlow(AppTab.PET)
     private val _selectedActionIndex = MutableStateFlow(0)
@@ -798,6 +798,15 @@ class PixoPetViewModel(application: Application) : AndroidViewModel(application)
         settingsRepository.setVibrationEnabled(enabled)
     }
 
+    fun testSound() {
+        val wasEnabled = soundPlayer.enabled
+        if (!wasEnabled) {
+            setSoundEnabled(true)
+        }
+        soundPlayer.playEvolution()
+        showBanner("Sonido retro", "Reproduciendo melodía de prueba 8-bit.")
+    }
+
     fun dismissNotifPrompt() {
         settingsRepository.dismissNotifPrompt()
     }
@@ -877,5 +886,10 @@ class PixoPetViewModel(application: Application) : AndroidViewModel(application)
 
     fun dismissBanner() {
         _banner.value = null
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        soundPlayer.release()
     }
 }
