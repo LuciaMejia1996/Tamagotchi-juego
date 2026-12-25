@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Assessment
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Medication
@@ -45,6 +46,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -73,8 +75,10 @@ import com.example.model.LifeStage
 import com.example.model.MiniGameType
 import com.example.model.PetAction
 import com.example.model.PetMood
+import com.example.model.RoomTheme
 import com.example.ui.components.RetroStatBar
-import com.example.ui.components.TactileRoundButton
+import com.example.ui.pixel.PixelPropIcon
+import com.example.ui.pixel.PixelSprites
 import com.example.ui.pixel.RetroLcdStage
 import com.example.ui.theme.LcdInkDark
 import com.example.ui.theme.LcdNightInk
@@ -93,10 +97,10 @@ fun HandheldPetScreen(
     onDismissNotifPrompt: () -> Unit,
     onTapScreen: () -> Unit,
     onMoveStarLane: (Int) -> Unit,
+    onJumpRunner: () -> Unit,
+    onTapMemoryTile: (Int) -> Unit,
     onSelectAction: (PetAction) -> Unit,
-    onButtonA: () -> Unit,
-    onButtonB: () -> Unit,
-    onButtonC: () -> Unit,
+    onOpenStats: () -> Unit,
     onFeed: (FoodItem) -> Unit,
     onStartMiniGame: (MiniGameType) -> Unit,
     onGuessDirection: (Int) -> Unit,
@@ -111,21 +115,22 @@ fun HandheldPetScreen(
     val pet = state.pet ?: return
     val effectiveMood = state.tempMood ?: pet.mood
     val lcdDesc = stringResource(R.string.cd_pet_screen)
+    val inDarkLcd = pet.isSleeping || pet.roomTheme == RoomTheme.COSMOS
+    val lcdInk = if (inDarkLcd) LcdNightInk else LcdInkDark
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.TopCenter
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 460.dp),
+                .widthIn(max = 480.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Optional polite Android 13+ notification prompt
             AnimatedVisibility(visible = showNotifPrompt) {
                 Row(
                     modifier = Modifier
@@ -137,12 +142,7 @@ fun HandheldPetScreen(
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.NotificationsActive,
-                        contentDescription = null,
-                        tint = palette.accent,
-                        modifier = Modifier.size(22.dp)
-                    )
+                    Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = palette.accent, modifier = Modifier.size(22.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = "Activa recordatorios para cuidar a ${pet.name}.",
@@ -163,12 +163,7 @@ fun HandheldPetScreen(
                 }
             }
 
-            // Transient in-app status/evolution/summary banner
-            AnimatedVisibility(
-                visible = state.banner != null,
-                enter = fadeIn(),
-                exit = fadeOut()
-            ) {
+            AnimatedVisibility(visible = state.banner != null, enter = fadeIn(), exit = fadeOut()) {
                 state.banner?.let { b ->
                     val bg = when {
                         b.isUrgent -> PixelDanger
@@ -185,11 +180,7 @@ fun HandheldPetScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = when {
-                                b.isUrgent -> Icons.Rounded.WarningAmber
-                                b.isEvolution -> Icons.Rounded.AutoAwesome
-                                else -> Icons.Rounded.FavoriteIconPlaceholder
-                            },
+                            imageVector = if (b.isUrgent) Icons.Rounded.WarningAmber else Icons.Rounded.AutoAwesome,
                             contentDescription = null,
                             tint = if (b.isEvolution) Color(0xFF2B200B) else Color.White,
                             modifier = Modifier.size(18.dp)
@@ -211,46 +202,39 @@ fun HandheldPetScreen(
                 }
             }
 
-            // ═══ RETRO HANDHELD DEVICE BODY ═══
+            // ═══ CLEAN TOUCH-FIRST RETRO HANDHELD FRAME (No redundant A/B/C buttons!) ═══
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .shadow(
                         elevation = 14.dp,
-                        shape = RoundedCornerShape(38.dp),
+                        shape = RoundedCornerShape(32.dp),
                         ambientColor = palette.shellShadow,
                         spotColor = palette.shellShadow
                     )
-                    .clip(RoundedCornerShape(38.dp))
+                    .clip(RoundedCornerShape(32.dp))
                     .background(Brush.verticalGradient(listOf(palette.shellTop, palette.shellBottom)))
-                    .border(3.dp, palette.shellHighlight, RoundedCornerShape(38.dp))
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .border(2.5.dp, palette.shellHighlight, RoundedCornerShape(32.dp))
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
             ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    // Molded top header strip (screw dots + brand + quick mute)
+                Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    // Compact Top Bar: Brand + Coins + Stats + Sound
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            ScrewDot(palette.shellShadow)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
                                 text = "PIXOPET",
                                 style = MaterialTheme.typography.titleLarge,
                                 color = palette.ink,
-                                letterSpacing = 1.6.sp
+                                letterSpacing = 1.4.sp
                             )
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(palette.accent.copy(alpha = 0.18f))
+                                    .background(palette.accent.copy(alpha = 0.16f))
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
                                 Text(
@@ -263,36 +247,49 @@ fun HandheldPetScreen(
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(
-                                onClick = onToggleSound,
-                                modifier = Modifier.testTag("sound_toggle_btn")
+                            // Live PixoCoins chip
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(PixelAmber.copy(alpha = 0.28f))
+                                    .border(1.dp, PixelAmber, RoundedCornerShape(10.dp))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
+                                PixelPropIcon(PixelSprites.COIN_SPRITE, Modifier.size(14.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = "${pet.coins}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.ink,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            IconButton(onClick = onOpenStats, modifier = Modifier.testTag("header_stats_btn")) {
+                                Icon(Icons.Rounded.Assessment, contentDescription = "Estado y detalles", tint = palette.ink, modifier = Modifier.size(21.dp))
+                            }
+                            IconButton(onClick = onToggleSound, modifier = Modifier.testTag("sound_toggle_btn")) {
                                 Icon(
-                                    imageVector = if (state.settings.soundEnabled) {
-                                        Icons.AutoMirrored.Rounded.VolumeUp
-                                    } else {
-                                        Icons.AutoMirrored.Rounded.VolumeOff
-                                    },
+                                    imageVector = if (state.settings.soundEnabled) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
                                     contentDescription = stringResource(R.string.cd_sound_toggle),
                                     tint = palette.ink,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
-                            ScrewDot(palette.shellShadow)
                         }
                     }
 
-                    // Recessed LCD Bezel Frame
+                    // Recessed Spacious LCD Room Screen
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(22.dp))
                             .background(palette.bezelOuter)
                             .border(3.dp, palette.bezelInner, RoundedCornerShape(22.dp))
-                            .padding(10.dp)
+                            .padding(9.dp)
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            // Top micro-LCD pet identity header
+                            // Identity Strip
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -315,11 +312,7 @@ fun HandheldPetScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        text = pet.species.displayName,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = PixelAmber
-                                    )
+                                    Text(pet.species.displayName, style = MaterialTheme.typography.labelSmall, color = PixelAmber)
                                 }
                                 Text(
                                     text = "${pet.stage.label} • ${PetSimulationEngine.formatDuration(pet.ageSeconds)}",
@@ -330,22 +323,25 @@ fun HandheldPetScreen(
 
                             Spacer(Modifier.height(6.dp))
 
-                            // Interactive Backlit LCD Meadow Screen
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .aspectRatio(1.24f)
+                                    .aspectRatio(1.06f)
                                     .clip(RoundedCornerShape(14.dp))
                                     .border(2.5.dp, palette.bezelInner, RoundedCornerShape(14.dp))
                                     .semantics { contentDescription = lcdDesc }
                                     .testTag("lcd_pet_screen")
-                                    .pointerInput(state.starGame != null) {
+                                    .pointerInput(state.starGame != null, state.runnerGame != null) {
                                         detectTapGestures { offset ->
-                                            if (state.starGame != null && !state.starGame.finished) {
-                                                val lane = ((offset.x / size.width) * 5f).toInt().coerceIn(0, 4)
-                                                onMoveStarLane(lane)
-                                            } else {
-                                                onTapScreen()
+                                            when {
+                                                state.starGame != null && !state.starGame.finished -> {
+                                                    val lane = ((offset.x / size.width) * 5f).toInt().coerceIn(0, 4)
+                                                    onMoveStarLane(lane)
+                                                }
+                                                state.runnerGame != null && !state.runnerGame.finished -> {
+                                                    onJumpRunner()
+                                                }
+                                                else -> onTapScreen()
                                             }
                                         }
                                     }
@@ -353,6 +349,8 @@ fun HandheldPetScreen(
                                 RetroLcdStage(
                                     species = pet.species,
                                     mood = effectiveMood,
+                                    roomTheme = pet.roomTheme,
+                                    equippedFurniture = pet.equippedFurniture,
                                     isSleeping = pet.isSleeping,
                                     isAlive = pet.isAlive,
                                     isSick = pet.isSick,
@@ -365,84 +363,103 @@ fun HandheldPetScreen(
                                     cleaningProgress = state.cleaningProgress,
                                     evolutionFlash = state.evolutionFlash,
                                     starGame = state.starGame,
+                                    runnerGame = state.runnerGame,
                                     dayTop = palette.lcdDayTop,
                                     dayBottom = palette.lcdDayBottom,
                                     modifier = Modifier.fillMaxSize()
                                 )
 
-                                // Tiny top-left LCD status badge
-                                val lcdInk = if (pet.isSleeping) LcdNightInk else LcdInkDark
-                                if (state.starGame != null) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = "PTS: ${state.starGame.score}",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = lcdInk
-                                        )
-                                        Text(
-                                            text = "${state.starGame.timeLeftSeconds.toInt()}s",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = lcdInk
-                                        )
-                                    }
-                                } else {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        val moodText = when {
-                                            !pet.isAlive -> "Descansa en paz"
-                                            pet.stage == LifeStage.EGG -> "Toca para dar calor"
-                                            pet.isSleeping -> "Zzz... descansando"
-                                            pet.isSick -> "¡Enfermo! Dale cura"
-                                            pet.poopCount > 0 -> "Necesita limpieza"
-                                            effectiveMood == PetMood.HUNGRY -> "¡Tengo hambre!"
-                                            effectiveMood == PetMood.SAD -> "Quiero jugar"
-                                            effectiveMood == PetMood.CRITICAL -> "¡Urgente!"
-                                            effectiveMood == PetMood.HAPPY -> "¡Muy feliz!"
-                                            else -> "Tranquilo"
+                                // Mini-game HUD or Status Pill
+                                when {
+                                    state.starGame != null -> {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text("ESTRELLAS: ${state.starGame.score}", style = MaterialTheme.typography.labelLarge, color = lcdInk)
+                                            Text("${state.starGame.timeLeftSeconds.toInt()}s", style = MaterialTheme.typography.labelLarge, color = lcdInk)
                                         }
+                                    }
+                                    state.runnerGame != null -> {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text("PTS: ${state.runnerGame.score} • ♥ ${state.runnerGame.lives}", style = MaterialTheme.typography.labelLarge, color = lcdInk)
+                                            Text("${state.runnerGame.timeLeftSeconds.toInt()}s", style = MaterialTheme.typography.labelLarge, color = lcdInk)
+                                        }
+                                    }
+                                    else -> {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            val moodText = when {
+                                                !pet.isAlive -> "Descansa en paz"
+                                                pet.stage == LifeStage.EGG -> "Toca para dar calor"
+                                                pet.isSleeping -> "Zzz... descansando"
+                                                pet.isSick -> "¡Enfermo! Dale cura"
+                                                pet.poopCount > 0 -> "Necesita limpieza"
+                                                effectiveMood == PetMood.HUNGRY -> "¡Tengo hambre!"
+                                                effectiveMood == PetMood.SAD -> "Quiero jugar"
+                                                effectiveMood == PetMood.CRITICAL -> "¡Urgente!"
+                                                effectiveMood == PetMood.HAPPY -> "¡Muy feliz!"
+                                                else -> "Tranquilo"
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(7.dp))
+                                                    .background(
+                                                        if (pet.isUrgent) PixelDanger.copy(alpha = 0.92f)
+                                                        else lcdInk.copy(alpha = 0.14f)
+                                                    )
+                                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                                            ) {
+                                                Text(
+                                                    text = moodText,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (pet.isUrgent) Color.White else lcdInk
+                                                )
+                                            }
+                                            if (pet.isAlive && pet.stage != LifeStage.EGG) {
+                                                Text(
+                                                    text = "♥ ${pet.bond.toInt()}%",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = lcdInk,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Live Pet Speech Bubble
+                                state.speechBubble?.let { msg ->
+                                    if (state.starGame == null && state.runnerGame == null && pet.isAlive) {
                                         Box(
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(
-                                                    if (pet.isUrgent) PixelDanger.copy(alpha = 0.88f)
-                                                    else lcdInk.copy(alpha = 0.14f)
-                                                )
-                                                .padding(horizontal = 7.dp, vertical = 3.dp)
+                                                .align(Alignment.TopCenter)
+                                                .padding(top = 34.dp, start = 16.dp, end = 16.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(Color.White.copy(alpha = 0.94f))
+                                                .border(1.5.dp, Color(0xFF2B241E), RoundedCornerShape(12.dp))
+                                                .padding(horizontal = 10.dp, vertical = 5.dp)
                                         ) {
                                             Text(
-                                                text = moodText,
+                                                text = msg,
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = if (pet.isUrgent) Color.White else lcdInk
-                                            )
-                                        }
-
-                                        if (pet.isAlive && pet.stage != LifeStage.EGG) {
-                                            Text(
-                                                text = "♥ ${pet.bond.toInt()}%",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = lcdInk,
+                                                color = Color(0xFF2B241E),
                                                 fontWeight = FontWeight.Bold
                                             )
                                         }
                                     }
                                 }
 
-                                // Deceased action button overlay directly in LCD
+                                // Deceased action button
                                 if (!pet.isAlive) {
                                     Column(
-                                        modifier = Modifier
-                                            .align(Alignment.BottomCenter)
-                                            .padding(bottom = 12.dp),
+                                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
                                         Text(
@@ -463,201 +480,130 @@ fun HandheldPetScreen(
 
                                 // Star Catcher finished overlay
                                 state.starGame?.takeIf { it.finished }?.let { sg ->
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.Center)
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(palette.cardSurface.copy(alpha = 0.96f))
-                                            .border(2.dp, palette.accent, RoundedCornerShape(14.dp))
-                                            .padding(16.dp)
-                                    ) {
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                            Text("¡Fin del juego!", style = MaterialTheme.typography.titleLarge, color = palette.ink)
-                                            Spacer(Modifier.height(4.dp))
-                                            Text("Estrellas: ${sg.score}", style = MaterialTheme.typography.titleSmall, color = palette.accent)
-                                            Spacer(Modifier.height(10.dp))
-                                            Button(
-                                                onClick = onDismissOverlay,
-                                                colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
-                                                modifier = Modifier.testTag("star_finish_btn")
-                                            ) {
-                                                Text("Listo", style = MaterialTheme.typography.labelLarge)
-                                            }
-                                        }
-                                    }
+                                    MiniGameFinishCard("¡Fin del juego!", "Estrellas: ${sg.score}", onDismissOverlay, "star_finish_btn", Modifier.align(Alignment.Center))
+                                }
+
+                                // Jump Runner finished overlay
+                                state.runnerGame?.takeIf { it.finished }?.let { rg ->
+                                    MiniGameFinishCard(
+                                        title = if (rg.lives > 0) "¡Carrera completada!" else "¡Chocaste!",
+                                        subtitle = "Puntos: ${rg.score} • Monedas: ${rg.coinsCaught}",
+                                        onDone = onDismissOverlay,
+                                        tag = "runner_finish_btn",
+                                        modifier = Modifier.align(Alignment.Center)
+                                    )
                                 }
                             }
                         }
                     }
 
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(12.dp))
 
-                    // Live Guess Game inline controls when active
-                    if (state.guessGame != null) {
-                        GuessGameControls(
+                    // Active Mini-Game Controls OR Stats + 6-Action Touch Dock
+                    when {
+                        state.guessGame != null -> GuessGameControls(
                             guess = state.guessGame,
                             onGuessLeft = { onGuessDirection(-1) },
                             onGuessRight = { onGuessDirection(1) },
                             onFinish = onDismissOverlay
                         )
-                        Spacer(Modifier.height(10.dp))
-                    } else if (state.starGame != null) {
-                        Text(
-                            text = "Toca la pantalla o usa A / C para moverte",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.ink
+                        state.memoryGame != null -> MemoryGameControls(
+                            memory = state.memoryGame,
+                            onTapTile = onTapMemoryTile,
+                            onFinish = onDismissOverlay
                         )
-                        Spacer(Modifier.height(10.dp))
-                    } else {
-                        // Core 3 Stats Row (Hambre, Felicidad, Salud)
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(palette.cardSurface.copy(alpha = 0.92f))
-                                .border(1.5.dp, palette.cardBorder, RoundedCornerShape(16.dp))
-                                .padding(horizontal = 12.dp, vertical = 10.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                RetroStatBar("Hambre", pet.hunger, Icons.Rounded.Restaurant, PixelCoral, Modifier.weight(1f), compact = true)
-                                RetroStatBar("Felicidad", pet.happiness, Icons.Rounded.SentimentVerySatisfied, PixelAmber, Modifier.weight(1f), compact = true)
-                                RetroStatBar("Salud", pet.health, Icons.Rounded.HealthAndSafety, PixelMint, Modifier.weight(1f), compact = true)
-                            }
-                            state.milestone?.let { m ->
+                        state.starGame != null -> {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                                Text("Toca un carril en la pantalla para moverte", style = MaterialTheme.typography.bodySmall, color = palette.ink)
                                 Spacer(Modifier.height(8.dp))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                OutlinedButton(onClick = onDismissOverlay, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Salir del juego", style = MaterialTheme.typography.labelLarge, color = palette.ink)
+                                }
+                            }
+                        }
+                        state.runnerGame != null -> {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                                Button(
+                                    onClick = onJumpRunner,
+                                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                                    modifier = Modifier.fillMaxWidth().height(54.dp).testTag("runner_jump_btn")
                                 ) {
-                                    Text(
-                                        text = if (m.isMaxStage) "Evolución máxima" else "Evolución: ${m.predictedPathLabel}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = palette.ink,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = m.remainingLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = palette.accent
-                                    )
+                                    Text("¡SALTAR!", style = MaterialTheme.typography.titleMedium)
                                 }
-                                Spacer(Modifier.height(4.dp))
-                                LinearProgressIndicator(
-                                    progress = { m.progress },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(6.dp)
-                                        .clip(RoundedCornerShape(3.dp)),
-                                    color = palette.accent,
-                                    trackColor = palette.cardBorder.copy(alpha = 0.45f)
-                                )
-                            }
-                        }
-
-                        Spacer(Modifier.height(10.dp))
-
-                        // 6-Action Tactile Care Grid
-                        val actions = listOf(
-                            ActionMeta(PetAction.FEED, stringResource(R.string.action_feed), Icons.Rounded.Restaurant, pet.hunger < 35f),
-                            ActionMeta(PetAction.PLAY, stringResource(R.string.action_play), Icons.Rounded.SportsEsports, pet.happiness < 35f),
-                            ActionMeta(PetAction.CLEAN, stringResource(R.string.action_clean), Icons.Rounded.CleaningServices, pet.poopCount > 0),
-                            ActionMeta(PetAction.MEDICINE, stringResource(R.string.action_medicine), Icons.Rounded.Medication, pet.isSick),
-                            ActionMeta(
-                                PetAction.SLEEP,
-                                if (pet.isSleeping) stringResource(R.string.action_wake) else stringResource(R.string.action_sleep),
-                                if (pet.isSleeping) Icons.Rounded.LightMode else Icons.Rounded.Bedtime,
-                                pet.energy < 25f && !pet.isSleeping
-                            ),
-                            ActionMeta(PetAction.STATS, stringResource(R.string.action_stats), Icons.Rounded.Assessment, false)
-                        )
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                actions.take(3).forEach { meta ->
-                                    CareActionTile(
-                                        meta = meta,
-                                        selected = state.selectedActionIndex == meta.action.ordinal,
-                                        onClick = { onSelectAction(meta.action) },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                actions.drop(3).forEach { meta ->
-                                    CareActionTile(
-                                        meta = meta,
-                                        selected = state.selectedActionIndex == meta.action.ordinal,
-                                        onClick = { onSelectAction(meta.action) },
-                                        modifier = Modifier.weight(1f)
-                                    )
+                                Spacer(Modifier.height(6.dp))
+                                TextButton(onClick = onDismissOverlay) {
+                                    Text("Salir", style = MaterialTheme.typography.labelSmall, color = palette.inkMuted)
                                 }
                             }
                         }
-                    }
-
-                    Spacer(Modifier.height(14.dp))
-
-                    // Classic Molded A / B / C Physical Buttons
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TactileRoundButton(
-                            label = "A",
-                            contentDesc = stringResource(R.string.cd_btn_a),
-                            fillColor = palette.buttonSecondary,
-                            shadowColor = palette.buttonSecondaryShadow,
-                            onClick = onButtonA,
-                            vibrate = state.settings.vibrationEnabled,
-                            testTag = "physical_btn_a",
-                            size = 54.dp,
-                            modifier = Modifier.padding(top = 10.dp)
-                        )
-                        TactileRoundButton(
-                            label = "B",
-                            contentDesc = stringResource(R.string.cd_btn_b),
-                            fillColor = palette.buttonPrimary,
-                            shadowColor = palette.buttonPrimaryShadow,
-                            onClick = onButtonB,
-                            vibrate = state.settings.vibrationEnabled,
-                            testTag = "physical_btn_b",
-                            size = 64.dp
-                        )
-                        TactileRoundButton(
-                            label = "C",
-                            contentDesc = stringResource(R.string.cd_btn_c),
-                            fillColor = palette.buttonSecondary,
-                            shadowColor = palette.buttonSecondaryShadow,
-                            onClick = onButtonC,
-                            vibrate = state.settings.vibrationEnabled,
-                            testTag = "physical_btn_c",
-                            size = 54.dp,
-                            modifier = Modifier.padding(top = 10.dp)
-                        )
-                    }
-
-                    Spacer(Modifier.height(8.dp))
-                    // Subtle speaker grille dots
-                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        repeat(5) {
-                            Box(
+                        else -> {
+                            // Core Stats Card (Hambre, Felicidad, Salud) + Evolution Milestone bar
+                            Column(
                                 modifier = Modifier
-                                    .size(5.dp)
-                                    .clip(CircleShape)
-                                    .background(palette.shellShadow.copy(alpha = 0.55f))
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(palette.cardSurface.copy(alpha = 0.94f))
+                                    .border(1.5.dp, palette.cardBorder, RoundedCornerShape(16.dp))
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                            ) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    RetroStatBar("Hambre", pet.hunger, Icons.Rounded.Restaurant, PixelCoral, Modifier.weight(1f), compact = true)
+                                    RetroStatBar("Felicidad", pet.happiness, Icons.Rounded.SentimentVerySatisfied, PixelAmber, Modifier.weight(1f), compact = true)
+                                    RetroStatBar("Salud", pet.health, Icons.Rounded.HealthAndSafety, PixelMint, Modifier.weight(1f), compact = true)
+                                }
+                                state.milestone?.let { m ->
+                                    Spacer(Modifier.height(8.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = if (m.isMaxStage) "Evolución máxima" else "Evolución: ${m.predictedPathLabel}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = palette.ink,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(m.remainingLabel, style = MaterialTheme.typography.labelSmall, color = palette.accent)
+                                    }
+                                    Spacer(Modifier.height(4.dp))
+                                    LinearProgressIndicator(
+                                        progress = { m.progress },
+                                        modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp)),
+                                        color = palette.accent,
+                                        trackColor = palette.cardBorder.copy(alpha = 0.45f)
+                                    )
+                                }
+                            }
+
+                            Spacer(Modifier.height(10.dp))
+
+                            // Clean 6-Action Direct Touch Dock
+                            val actions = listOf(
+                                ActionMeta(PetAction.FEED, stringResource(R.string.action_feed), Icons.Rounded.Restaurant, pet.hunger < 35f),
+                                ActionMeta(PetAction.PLAY, stringResource(R.string.action_play), Icons.Rounded.SportsEsports, pet.happiness < 35f),
+                                ActionMeta(PetAction.PET, "Mimar", Icons.Rounded.Favorite, false),
+                                ActionMeta(PetAction.CLEAN, stringResource(R.string.action_clean), Icons.Rounded.CleaningServices, pet.poopCount > 0),
+                                ActionMeta(PetAction.MEDICINE, stringResource(R.string.action_medicine), Icons.Rounded.Medication, pet.isSick),
+                                ActionMeta(
+                                    PetAction.SLEEP,
+                                    if (pet.isSleeping) stringResource(R.string.action_wake) else stringResource(R.string.action_sleep),
+                                    if (pet.isSleeping) Icons.Rounded.LightMode else Icons.Rounded.Bedtime,
+                                    pet.energy < 25f && !pet.isSleeping
+                                )
                             )
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    actions.take(3).forEach { meta ->
+                                        CareActionTile(meta = meta, urgentHighlight = meta.action == PetAction.MEDICINE && pet.isSick, onClick = { onSelectAction(meta.action) }, modifier = Modifier.weight(1f))
+                                    }
+                                }
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    actions.drop(3).forEach { meta ->
+                                        CareActionTile(meta = meta, urgentHighlight = meta.action == PetAction.MEDICINE && pet.isSick, onClick = { onSelectAction(meta.action) }, modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -666,7 +612,6 @@ fun HandheldPetScreen(
         }
     }
 
-    // Active modal dialogs driven by LcdOverlay state
     when (state.activeOverlay) {
         LcdOverlay.FOOD_MENU -> FoodPickerDialog(onSelectFood = onFeed, onDismiss = onDismissOverlay)
         LcdOverlay.PLAY_MENU -> PlayPickerDialog(onSelectGame = onStartMiniGame, onDismiss = onDismissOverlay)
@@ -699,8 +644,37 @@ fun HandheldPetScreen(
     }
 }
 
-private val Icons.Rounded.FavoriteIconPlaceholder: ImageVector
-    get() = Icons.Rounded.AutoAwesome
+@Composable
+private fun MiniGameFinishCard(
+    title: String,
+    subtitle: String,
+    onDone: () -> Unit,
+    tag: String,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalHandheldPalette.current
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(palette.cardSurface.copy(alpha = 0.96f))
+            .border(2.dp, palette.accent, RoundedCornerShape(14.dp))
+            .padding(16.dp)
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(title, style = MaterialTheme.typography.titleLarge, color = palette.ink)
+            Spacer(Modifier.height(4.dp))
+            Text(subtitle, style = MaterialTheme.typography.titleSmall, color = palette.accent)
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = onDone,
+                colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                modifier = Modifier.testTag(tag)
+            ) {
+                Text("Listo", style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
 
 private data class ActionMeta(
     val action: PetAction,
@@ -712,19 +686,19 @@ private data class ActionMeta(
 @Composable
 private fun CareActionTile(
     meta: ActionMeta,
-    selected: Boolean,
+    urgentHighlight: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalHandheldPalette.current
     Box(
         modifier = modifier
-            .height(52.dp)
+            .height(54.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(if (selected) palette.accent else palette.cardSurface.copy(alpha = 0.92f))
+            .background(if (urgentHighlight) PixelDanger else palette.cardSurface.copy(alpha = 0.94f))
             .border(
-                width = if (selected) 2.dp else 1.5.dp,
-                color = if (selected) palette.buttonPrimaryShadow else palette.cardBorder,
+                width = if (urgentHighlight) 2.dp else 1.5.dp,
+                color = if (urgentHighlight) Color.White else palette.cardBorder,
                 shape = RoundedCornerShape(14.dp)
             )
             .clickable(onClick = onClick)
@@ -739,18 +713,18 @@ private fun CareActionTile(
             Icon(
                 imageVector = meta.icon,
                 contentDescription = meta.label,
-                tint = if (selected) Color.White else palette.ink,
+                tint = if (urgentHighlight) Color.White else palette.ink,
                 modifier = Modifier.size(18.dp)
             )
             Spacer(Modifier.width(4.dp))
             Text(
                 text = meta.label,
                 style = MaterialTheme.typography.labelMedium,
-                color = if (selected) Color.White else palette.ink,
+                color = if (urgentHighlight) Color.White else palette.ink,
                 maxLines = 1
             )
         }
-        if (meta.needsAlert) {
+        if (meta.needsAlert && !urgentHighlight) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -762,15 +736,4 @@ private fun CareActionTile(
             )
         }
     }
-}
-
-@Composable
-private fun ScrewDot(color: Color) {
-    Box(
-        modifier = Modifier
-            .size(10.dp)
-            .clip(CircleShape)
-            .background(color.copy(alpha = 0.45f))
-            .border(1.dp, color.copy(alpha = 0.7f), CircleShape)
-    )
 }

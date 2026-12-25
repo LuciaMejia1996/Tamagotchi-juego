@@ -23,10 +23,12 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Pets
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -57,6 +60,7 @@ import com.example.ui.screens.EvolutionDexScreen
 import com.example.ui.screens.HandheldPetScreen
 import com.example.ui.screens.MemorialScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.ShopScreen
 import com.example.ui.theme.LocalHandheldPalette
 import com.example.ui.theme.PixoPetTheme
 import com.example.ui.theme.ShellStyle
@@ -97,14 +101,9 @@ private fun PixoPetRoot(viewModel: PixoPetViewModel) {
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         hasNotifPermission = granted
-        if (granted) {
-            viewModel.setNotificationsEnabled(true)
-        } else {
-            viewModel.dismissNotifPrompt()
-        }
+        if (granted) viewModel.setNotificationsEnabled(true) else viewModel.dismissNotifPrompt()
     }
 
-    // Lifecycle hook for offline catch-up & scheduling background reminders
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -120,7 +119,6 @@ private fun PixoPetRoot(viewModel: PixoPetViewModel) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Back gesture returns to main pet tab from secondary tabs
     if (state.currentTab != AppTab.PET) {
         BackHandler { viewModel.selectTab(AppTab.PET) }
     }
@@ -137,7 +135,7 @@ private fun PixoPetRoot(viewModel: PixoPetViewModel) {
         modifier = Modifier
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(palette.screenBackdropTop, palette.screenBackdropBottom))),
-        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
             NavigationBar(
@@ -148,6 +146,7 @@ private fun PixoPetRoot(viewModel: PixoPetViewModel) {
                     val selected = state.currentTab == tab
                     val icon = when (tab) {
                         AppTab.PET -> if (selected) Icons.Rounded.Pets else Icons.Outlined.Pets
+                        AppTab.SHOP -> if (selected) Icons.Rounded.Storefront else Icons.Outlined.Storefront
                         AppTab.DEX -> if (selected) Icons.Rounded.MenuBook else Icons.Outlined.MenuBook
                         AppTab.MEMORIAL -> if (selected) Icons.Rounded.AutoAwesome else Icons.Outlined.AutoAwesome
                         AppTab.SETTINGS -> if (selected) Icons.Rounded.Settings else Icons.Outlined.Settings
@@ -155,8 +154,8 @@ private fun PixoPetRoot(viewModel: PixoPetViewModel) {
                     NavigationBarItem(
                         selected = selected,
                         onClick = { viewModel.selectTab(tab) },
-                        icon = { Icon(icon, contentDescription = tab.label, modifier = Modifier.size(22.dp)) },
-                        label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
+                        icon = { Icon(icon, contentDescription = tab.label, modifier = Modifier.size(21.dp)) },
+                        label = { Text(tab.label, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = palette.accent,
                             selectedTextColor = palette.accent,
@@ -170,12 +169,9 @@ private fun PixoPetRoot(viewModel: PixoPetViewModel) {
             }
         }
     ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            if (state.isLoading || state.pet == null) {
+        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+            val pet = state.pet
+            if (state.isLoading || pet == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = palette.accent)
                 }
@@ -189,10 +185,10 @@ private fun PixoPetRoot(viewModel: PixoPetViewModel) {
                         onDismissNotifPrompt = { viewModel.dismissNotifPrompt() },
                         onTapScreen = { viewModel.onPetScreenTapped() },
                         onMoveStarLane = { viewModel.moveStarLane(it) },
+                        onJumpRunner = { viewModel.jumpRunner() },
+                        onTapMemoryTile = { viewModel.tapMemoryTile(it) },
                         onSelectAction = { viewModel.selectCareAction(it) },
-                        onButtonA = { viewModel.onPhysicalButtonA() },
-                        onButtonB = { viewModel.onPhysicalButtonB() },
-                        onButtonC = { viewModel.onPhysicalButtonC() },
+                        onOpenStats = { viewModel.openStatsDialog() },
                         onFeed = { viewModel.feedPet(it) },
                         onStartMiniGame = { viewModel.startMiniGame(it) },
                         onGuessDirection = { viewModel.submitGuess(it) },
@@ -201,6 +197,11 @@ private fun PixoPetRoot(viewModel: PixoPetViewModel) {
                         onOpenRename = { viewModel.openRenameDialog() },
                         onRenameConfirm = { viewModel.renamePet(it) },
                         onNewEgg = { viewModel.startNewEgg() }
+                    )
+                    AppTab.SHOP -> ShopScreen(
+                        pet = pet,
+                        onBuyOrToggleFurniture = { viewModel.buyOrToggleFurniture(it) },
+                        onBuyOrSelectTheme = { viewModel.buyOrSelectRoomTheme(it) }
                     )
                     AppTab.DEX -> EvolutionDexScreen(state = state)
                     AppTab.MEMORIAL -> MemorialScreen(

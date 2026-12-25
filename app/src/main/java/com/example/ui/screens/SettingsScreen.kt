@@ -244,7 +244,7 @@ fun SettingsScreen(
                             Spacer(Modifier.width(8.dp))
                             Column {
                                 Text("Vibración de botones", style = MaterialTheme.typography.titleSmall, color = palette.ink)
-                                Text("Respuesta táctil A / B / C", style = MaterialTheme.typography.bodySmall, color = palette.inkMuted)
+                                Text("Respuesta táctil al tocar", style = MaterialTheme.typography.bodySmall, color = palette.inkMuted)
                             }
                         }
                         Switch(

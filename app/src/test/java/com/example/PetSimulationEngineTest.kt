@@ -112,4 +112,48 @@ class PetSimulationEngineTest {
         assertTrue(result.passedAway)
         assertFalse(result.pet.isAlive)
     }
+
+    @Test
+    fun sweetBabyEvolvesIntoMochi() {
+        val baby = PetEntity.createNewEgg(now = 0L).copy(
+            speciesId = PetSpecies.PIPO.id,
+            stageName = LifeStage.BABY.name,
+            ageSeconds = CareSpeed.FAST_DEMO.babyToChildSeconds - 1L,
+            hunger = 80f,
+            happiness = 90f,
+            health = 85f,
+            treatsCount = 2
+        )
+        val result = PetSimulationEngine.step(baby, 2f, CareSpeed.FAST_DEMO, 5000L)
+        assertEquals(PetSpecies.MOCHI, result.evolvedTo)
+    }
+
+    @Test
+    fun decoratedRoomEvolvesIntoKitsu() {
+        val child = PetEntity.createNewEgg(now = 0L).copy(
+            speciesId = PetSpecies.SOLI.id,
+            stageName = LifeStage.CHILD.name,
+            ageSeconds = CareSpeed.FAST_DEMO.childToAdultSeconds,
+            hunger = 65f,
+            happiness = 65f,
+            health = 72f,
+            bond = 34f,
+            careMistakes = 1,
+            equippedFurnitureCsv = "plant",
+            careScoreAccum = 650f,
+            careScoreSamples = 10L
+        )
+        assertEquals(PetSpecies.KITSU, PetSimulationEngine.evaluateEvolution(child, CareSpeed.FAST_DEMO))
+    }
+
+    @Test
+    fun gameRewardGrantsCoins() {
+        val pet = PetEntity.createNewEgg(now = 0L).copy(
+            speciesId = PetSpecies.PIPO.id,
+            stageName = LifeStage.BABY.name,
+            coins = 20
+        )
+        val rewarded = PetSimulationEngine.applyGameReward(pet, won = true, bonusScore = 5, coinsEarned = 25, nowMillis = 2000L)
+        assertEquals(45, rewarded.coins)
+    }
 }

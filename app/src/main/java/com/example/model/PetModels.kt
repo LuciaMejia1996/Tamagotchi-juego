@@ -41,6 +41,14 @@ enum class PetSpecies(
         hint = "Evoluciona desde Bebé con hambre y salud altas (≥ 65%).",
         bio = "Un pequeño brote solar muy alegre que sonríe cuando está bien alimentado."
     ),
+    MOCHI(
+        id = "mochi",
+        displayName = "Mochi",
+        stage = LifeStage.CHILD,
+        carePathLabel = "Cuidado Dulce",
+        hint = "Evoluciona desde Bebé con felicidad ≥ 75% y al menos 1 dulce o fruta.",
+        bio = "Un conejito esponjoso y rosado que adora los abrazos y las fresas."
+    ),
     NUBI(
         id = "nubi",
         displayName = "Nubi",
@@ -57,6 +65,22 @@ enum class PetSpecies(
         hint = "Hambre, felicidad y salud ≥ 75%, con 0-1 descuidos.",
         bio = "Un dragón solar legendario de escamas doradas, fruto de un cuidado impecable."
     ),
+    ASTRO(
+        id = "astro",
+        displayName = "Astro",
+        stage = LifeStage.ADULT,
+        carePathLabel = "Cuidado Estelar",
+        hint = "Alta felicidad y al menos 3 partidas ganadas con vínculo ≥ 35%.",
+        bio = "Un gatito espacial aventurero que viaja entre las estrellas del LCD."
+    ),
+    KITSU(
+        id = "kitsu",
+        displayName = "Kitsu",
+        stage = LifeStage.ADULT,
+        carePathLabel = "Cuidado Mágico",
+        hint = "Buena salud, vínculo alto y cuarto decorado con al menos 1 mueble.",
+        bio = "Un zorrito místico de dos colas que adora descansar en una habitación bonita."
+    ),
     BAMBU(
         id = "bambu",
         displayName = "Bambú",
@@ -64,6 +88,14 @@ enum class PetSpecies(
         carePathLabel = "Cuidado Alegre",
         hint = "Mucha felicidad y juegos ganados con salud estable.",
         bio = "Un compañero travieso y deportista que ama jugar atrapando estrellas."
+    ),
+    PINGU(
+        id = "pingu",
+        displayName = "Pingu",
+        stage = LifeStage.ADULT,
+        carePathLabel = "Cuidado Fresco",
+        hint = "Mantén una excelente limpieza y dale comidas saludables.",
+        bio = "Un pingüino retro con bufanda amarilla que ama el orden y el agua limpia."
     ),
     NOCTULO(
         id = "noctulo",
@@ -113,9 +145,9 @@ enum class CareSpeed(
         decayMultiplier = 0.25f,
         ageMultiplier = 1f,
         eggHatchSeconds = 30L,
-        babyToChildSeconds = 1800L,   // 30 min
-        childToAdultSeconds = 7200L,  // 2 h
-        adultToElderSeconds = 21600L  // 6 h
+        babyToChildSeconds = 1800L,
+        childToAdultSeconds = 7200L,
+        adultToElderSeconds = 21600L
     ),
     ACTIVE(
         id = "active",
@@ -124,9 +156,9 @@ enum class CareSpeed(
         decayMultiplier = 1.0f,
         ageMultiplier = 1f,
         eggHatchSeconds = 20L,
-        babyToChildSeconds = 240L,    // 4 min
-        childToAdultSeconds = 660L,   // 11 min
-        adultToElderSeconds = 1500L   // 25 min
+        babyToChildSeconds = 240L,
+        childToAdultSeconds = 660L,
+        adultToElderSeconds = 1500L
     ),
     FAST_DEMO(
         id = "fast_demo",
@@ -135,9 +167,9 @@ enum class CareSpeed(
         decayMultiplier = 3.2f,
         ageMultiplier = 2.0f,
         eggHatchSeconds = 10L,
-        babyToChildSeconds = 60L,     // 30s real
-        childToAdultSeconds = 150L,   // 45s real
-        adultToElderSeconds = 300L    // 75s real
+        babyToChildSeconds = 60L,
+        childToAdultSeconds = 150L,
+        adultToElderSeconds = 300L
     );
 
     companion object {
@@ -152,12 +184,104 @@ enum class FoodItem(
     val happinessGain: Int,
     val healthDelta: Int,
     val energyGain: Int,
-    val note: String
+    val note: String,
+    val isTreat: Boolean = false
 ) {
     ONIGIRI("onigiri", "Onigiri", 30, 8, 2, 4, "+30 Hambre • Nutritivo"),
     APPLE("apple", "Manzana", 18, 10, 12, 6, "+12 Salud • Fresca"),
     RAMEN("ramen", "Ramen", 42, 14, -2, 8, "+42 Hambre • Abundante"),
-    CAKE("cake", "Pastel", 10, 28, -6, 4, "+28 Feliz • ¡Golosina!")
+    SUSHI("sushi", "Sushi", 36, 20, 8, 8, "+36 Hambre • +8 Salud"),
+    TACO("taco", "Taco", 38, 18, 2, 10, "+38 Hambre • ¡Crujiente!"),
+    STRAWBERRY("strawberry", "Fresa", 14, 16, 14, 6, "+14 Salud • Dulce sana", isTreat = true),
+    MATCHA("matcha", "Helado", 12, 32, -3, 14, "+32 Feliz • +14 Energía", isTreat = true),
+    CAKE("cake", "Pastel", 10, 28, -6, 4, "+28 Feliz • ¡Golosina!", isTreat = true)
+}
+
+enum class FurnitureItem(
+    val id: String,
+    val displayName: String,
+    val price: Int,
+    val bonusLabel: String,
+    val description: String,
+    val slot: FurnitureSlot
+) {
+    PLANT(
+        id = "plant",
+        displayName = "Planta Monstera",
+        price = 30,
+        bonusLabel = "+Salud suave",
+        description = "Purifica el aire del cuarto pixel y relaja a tu mascota.",
+        slot = FurnitureSlot.LEFT_BACK
+    ),
+    CUSHION(
+        id = "cushion",
+        displayName = "Cojín Acogedor",
+        price = 45,
+        bonusLabel = "+Energía al dormir",
+        description = "Hace que las siestas recuperen energía mucho más rápido.",
+        slot = FurnitureSlot.RIGHT_FLOOR
+    ),
+    LAMP(
+        id = "lamp",
+        displayName = "Lámpara Retro",
+        price = 55,
+        bonusLabel = "Luz nocturna",
+        description = "Ilumina suavemente la pantalla cuando tu mascota duerme.",
+        slot = FurnitureSlot.RIGHT_BACK
+    ),
+    BOOKSHELF(
+        id = "bookshelf",
+        displayName = "Estantería Mini",
+        price = 75,
+        bonusLabel = "+Vínculo",
+        description = "Llena de cuentos retro para compartir tardes tranquilas.",
+        slot = FurnitureSlot.LEFT_WALL
+    ),
+    ARCADE(
+        id = "arcade",
+        displayName = "Consola Arcade",
+        price = 110,
+        bonusLabel = "+Felicidad",
+        description = "Una maquinita pixel parpadeante que entretiene a tu mascota.",
+        slot = FurnitureSlot.RIGHT_WALL
+    ),
+    AQUARIUM(
+        id = "aquarium",
+        displayName = "Pecera Burbujas",
+        price = 140,
+        bonusLabel = "+Paz y vínculo",
+        description = "Con un pececito pixel que nada feliz todo el día.",
+        slot = FurnitureSlot.CENTER_BACK
+    );
+
+    companion object {
+        fun fromId(id: String): FurnitureItem? = entries.firstOrNull { it.id == id }
+    }
+}
+
+enum class FurnitureSlot {
+    LEFT_BACK,
+    LEFT_WALL,
+    CENTER_BACK,
+    RIGHT_WALL,
+    RIGHT_BACK,
+    RIGHT_FLOOR
+}
+
+enum class RoomTheme(
+    val id: String,
+    val displayName: String,
+    val price: Int,
+    val description: String
+) {
+    MEADOW("meadow", "Pradera LCD", 0, "El clásico paisaje retro verde oliva."),
+    PASTEL_ROOM("pastel_room", "Cuarto Pastel", 60, "Pared crema cálida con ventana al cielo."),
+    SUNSET("sunset", "Atardecer Pixel", 85, "Brisa dorada con nubes melocotón."),
+    COSMOS("cosmos", "Cielo Cósmico", 120, "Noche estrellada ideal para soñadores.");
+
+    companion object {
+        fun fromId(id: String): RoomTheme = entries.firstOrNull { it.id == id } ?: MEADOW
+    }
 }
 
 enum class PetMood {
@@ -179,19 +303,22 @@ enum class PetMood {
 enum class PetAction {
     FEED,
     PLAY,
+    PET,
     CLEAN,
     MEDICINE,
-    SLEEP,
-    STATS
+    SLEEP
 }
 
-enum class MiniGameType(val label: String, val subtitle: String) {
-    GUESS_DIRECTION("¿Izq o Der?", "Adivina hacia dónde saltará"),
-    STAR_CATCHER("Atrapa Estrellas", "Esquiva piedras y junta brillo")
+enum class MiniGameType(val label: String, val subtitle: String, val rewardHint: String) {
+    GUESS_DIRECTION("¿Izq o Der?", "Adivina hacia dónde saltará", "+10-25 monedas"),
+    STAR_CATCHER("Atrapa Estrellas", "Desliza o toca para atrapar", "+12-30 monedas"),
+    MEMORY_PIXEL("Memoria Pixel", "Repite la secuencia retro", "+15-35 monedas"),
+    JUMP_RUNNER("Carrera Saltos", "Toca para saltar las piedras", "+12-32 monedas")
 }
 
 enum class AppTab(val label: String) {
     PET("Mascota"),
+    SHOP("Tienda"),
     DEX("Evolución"),
     MEMORIAL("Recuerdos"),
     SETTINGS("Ajustes")
@@ -210,6 +337,8 @@ enum class LcdOverlay {
     PLAY_MENU,
     GUESS_GAME,
     STAR_GAME,
+    MEMORY_GAME,
+    RUNNER_GAME,
     STATS_SHEET,
     EVOLUTION_SPLASH,
     NAME_PET
@@ -219,15 +348,15 @@ data class GuessGameState(
     val round: Int = 1,
     val totalRounds: Int = 5,
     val wins: Int = 0,
-    val petDirection: Int = 0, // -1 left, 1 right, 0 waiting
+    val petDirection: Int = 0,
     val lastGuessCorrect: Boolean? = null,
     val finished: Boolean = false
 )
 
 data class FallingItem(
     val id: Long,
-    val lane: Int, // 0..4
-    val y: Float,  // 0f..1f
+    val lane: Int,
+    val y: Float,
     val isStar: Boolean
 )
 
@@ -238,7 +367,37 @@ data class StarGameState(
     val timeLeftSeconds: Float = 18f,
     val items: List<FallingItem> = emptyList(),
     val finished: Boolean = false,
-    val lastCatchFlash: Int = 0 // 0 none, 1 star, -1 rock
+    val lastCatchFlash: Int = 0
+)
+
+data class MemoryGameState(
+    val sequence: List<Int> = emptyList(), // 0..3
+    val playerInput: List<Int> = emptyList(),
+    val showingIndex: Int = -1, // active tile flashing during playback
+    val isShowingSequence: Boolean = false,
+    val round: Int = 1,
+    val maxRounds: Int = 4,
+    val won: Boolean = false,
+    val finished: Boolean = false,
+    val statusText: String = "Observa la secuencia..."
+)
+
+data class RunnerObstacle(
+    val id: Long,
+    val x: Float, // 1f (right) -> 0f (left)
+    val isCoin: Boolean
+)
+
+data class JumpRunnerState(
+    val petY: Float = 0f, // 0f ground, >0f airborne
+    val velocityY: Float = 0f,
+    val score: Int = 0,
+    val coinsCaught: Int = 0,
+    val lives: Int = 3,
+    val timeLeftSeconds: Float = 20f,
+    val obstacles: List<RunnerObstacle> = emptyList(),
+    val hitFlash: Int = 0, // -1 hit, 1 coin
+    val finished: Boolean = false
 )
 
 data class AppSettings(
@@ -269,6 +428,11 @@ data class PetSnapshot(
     val energy: Float,
     val cleanliness: Float,
     val bond: Float,
+    val coins: Int,
+    val roomTheme: RoomTheme,
+    val ownedFurniture: Set<String>,
+    val equippedFurniture: Set<String>,
+    val ownedRoomThemes: Set<String>,
     val ageSeconds: Long,
     val poopCount: Int,
     val isSick: Boolean,

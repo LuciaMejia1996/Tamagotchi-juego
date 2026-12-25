@@ -5,6 +5,7 @@ import androidx.room.PrimaryKey
 import com.example.model.LifeStage
 import com.example.model.PetSnapshot
 import com.example.model.PetSpecies
+import com.example.model.RoomTheme
 
 @Entity(tableName = "active_pet")
 data class PetEntity(
@@ -18,6 +19,11 @@ data class PetEntity(
     val energy: Float,
     val cleanliness: Float,
     val bond: Float,
+    val coins: Int = 60,
+    val activeRoomThemeId: String = RoomTheme.MEADOW.id,
+    val ownedRoomThemesCsv: String = RoomTheme.MEADOW.id,
+    val ownedFurnitureCsv: String = "",
+    val equippedFurnitureCsv: String = "",
     val ageSeconds: Long,
     val poopCount: Int,
     val isSick: Boolean,
@@ -59,6 +65,11 @@ data class PetEntity(
             energy = energy.coerceIn(0f, 100f),
             cleanliness = cleanliness.coerceIn(0f, 100f),
             bond = bond.coerceIn(0f, 100f),
+            coins = coins.coerceAtLeast(0),
+            roomTheme = RoomTheme.fromId(activeRoomThemeId),
+            ownedRoomThemes = ownedRoomThemesCsv.split(",").filter { it.isNotBlank() }.toSet() + RoomTheme.MEADOW.id,
+            ownedFurniture = ownedFurnitureCsv.split(",").filter { it.isNotBlank() }.toSet(),
+            equippedFurniture = equippedFurnitureCsv.split(",").filter { it.isNotBlank() }.toSet(),
             ageSeconds = ageSeconds,
             poopCount = poopCount.coerceIn(0, 4),
             isSick = isSick,
@@ -84,7 +95,12 @@ data class PetEntity(
     companion object {
         fun createNewEgg(
             name: String = "Pixo",
-            now: Long = System.currentTimeMillis()
+            now: Long = System.currentTimeMillis(),
+            carryCoins: Int = 60,
+            carryOwnedFurnitureCsv: String = "",
+            carryEquippedFurnitureCsv: String = "",
+            carryRoomThemeId: String = RoomTheme.MEADOW.id,
+            carryOwnedRoomThemesCsv: String = RoomTheme.MEADOW.id
         ): PetEntity = PetEntity(
             id = 1,
             name = name,
@@ -96,6 +112,11 @@ data class PetEntity(
             energy = 100f,
             cleanliness = 100f,
             bond = 15f,
+            coins = carryCoins,
+            activeRoomThemeId = carryRoomThemeId,
+            ownedRoomThemesCsv = carryOwnedRoomThemesCsv,
+            ownedFurnitureCsv = carryOwnedFurnitureCsv,
+            equippedFurnitureCsv = carryEquippedFurnitureCsv,
             ageSeconds = 0L,
             poopCount = 0,
             isSick = false,

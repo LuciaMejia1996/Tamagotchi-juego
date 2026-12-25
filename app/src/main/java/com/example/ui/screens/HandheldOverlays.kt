@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -55,6 +56,7 @@ import com.example.game.PetSimulationEngine
 import com.example.model.EvolutionMilestoneInfo
 import com.example.model.FoodItem
 import com.example.model.GuessGameState
+import com.example.model.MemoryGameState
 import com.example.model.MiniGameType
 import com.example.model.PetSnapshot
 import com.example.model.PetSpecies
@@ -84,11 +86,16 @@ fun FoodPickerDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Restaurant, contentDescription = null, tint = palette.accent)
                 Spacer(Modifier.width(8.dp))
-                Text("¿Qué quieres darle?", style = MaterialTheme.typography.titleLarge, color = palette.ink)
+                Text("Menú de comida (8)", style = MaterialTheme.typography.titleLarge, color = palette.ink)
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 380.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 FoodItem.entries.forEach { food ->
                     Row(
                         modifier = Modifier
@@ -97,7 +104,7 @@ fun FoodPickerDialog(
                             .background(palette.accentSoft.copy(alpha = 0.45f))
                             .border(1.dp, palette.cardBorder, RoundedCornerShape(12.dp))
                             .clickable { onSelectFood(food) }
-                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .padding(horizontal = 12.dp, vertical = 9.dp)
                             .testTag("food_${food.id}"),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -144,12 +151,23 @@ fun PlayPickerDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.SportsEsports, contentDescription = null, tint = palette.accent)
                 Spacer(Modifier.width(8.dp))
-                Text("Elige un minijuego", style = MaterialTheme.typography.titleLarge, color = palette.ink)
+                Text("Arcade Retro (4)", style = MaterialTheme.typography.titleLarge, color = palette.ink)
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 380.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 MiniGameType.entries.forEach { game ->
+                    val sprite = when (game) {
+                        MiniGameType.GUESS_DIRECTION -> PixelSprites.HEART_SPRITE
+                        MiniGameType.STAR_CATCHER -> PixelSprites.STAR_SPRITE
+                        MiniGameType.MEMORY_PIXEL -> PixelSprites.BOLT_SPRITE
+                        MiniGameType.JUMP_RUNNER -> PixelSprites.COIN_SPRITE
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -157,7 +175,7 @@ fun PlayPickerDialog(
                             .background(palette.accentSoft.copy(alpha = 0.55f))
                             .border(1.5.dp, palette.cardBorder, RoundedCornerShape(14.dp))
                             .clickable { onSelectGame(game) }
-                            .padding(14.dp)
+                            .padding(12.dp)
                             .testTag("game_${game.name.lowercase()}"),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -169,16 +187,13 @@ fun PlayPickerDialog(
                                 .border(1.dp, palette.bezelOuter, RoundedCornerShape(10.dp)),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (game == MiniGameType.STAR_CATCHER) {
-                                PixelPropIcon(PixelSprites.STAR_SPRITE, Modifier.size(28.dp))
-                            } else {
-                                PixelPropIcon(PixelSprites.HEART_SPRITE, Modifier.size(28.dp))
-                            }
+                            PixelPropIcon(sprite, Modifier.size(28.dp))
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(game.label, style = MaterialTheme.typography.titleMedium, color = palette.ink)
                             Text(game.subtitle, style = MaterialTheme.typography.bodySmall, color = palette.inkMuted)
+                            Text(game.rewardHint, style = MaterialTheme.typography.labelSmall, color = palette.accent, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -203,18 +218,15 @@ fun GuessGameControls(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(palette.cardSurface)
-            .border(1.5.dp, palette.cardBorder, RoundedCornerShape(14.dp))
-            .padding(12.dp),
+            .border(1.5.dp, palette.cardBorder, RoundedCornerShape(16.dp))
+            .padding(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = if (guess.finished) {
-                "¡Resultado: ${guess.wins}/${guess.totalRounds} aciertos!"
-            } else {
-                "Ronda ${guess.round}/${guess.totalRounds} • Aciertos: ${guess.wins}"
-            },
+            text = if (guess.finished) "¡Resultado: ${guess.wins}/${guess.totalRounds} aciertos!"
+            else "Ronda ${guess.round}/${guess.totalRounds} • Aciertos: ${guess.wins}",
             style = MaterialTheme.typography.titleSmall,
             color = palette.ink
         )
@@ -224,12 +236,12 @@ fun GuessGameControls(
                 guess.finished -> if (guess.wins >= 3) "¡Tu mascota saltó de alegría!" else "¡Qué divertido fue jugar!"
                 guess.lastGuessCorrect == true -> "¡Acertaste! +Felicidad"
                 guess.lastGuessCorrect == false -> "¡Casi! Sigue intentando"
-                else -> "¿Hacia dónde mirará?"
+                else -> "¿Hacia dónde saltará?"
             },
             style = MaterialTheme.typography.bodySmall,
             color = palette.accent
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
         if (guess.finished) {
             Button(
                 onClick = onFinish,
@@ -239,32 +251,139 @@ fun GuessGameControls(
                 Text("Terminar", style = MaterialTheme.typography.labelLarge)
             }
         } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(
                     onClick = onGuessLeft,
                     enabled = guess.petDirection == 0,
-                    modifier = Modifier.weight(1f).testTag("guess_left_btn"),
+                    modifier = Modifier.weight(1f).height(50.dp).testTag("guess_left_btn"),
                     colors = ButtonDefaults.buttonColors(containerColor = palette.buttonSecondary)
                 ) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Izquierda", modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Izq", style = MaterialTheme.typography.labelLarge, color = palette.ink)
+                    Text("Izquierda", style = MaterialTheme.typography.labelLarge, color = palette.ink)
                 }
                 Button(
                     onClick = onGuessRight,
                     enabled = guess.petDirection == 0,
-                    modifier = Modifier.weight(1f).testTag("guess_right_btn"),
+                    modifier = Modifier.weight(1f).height(50.dp).testTag("guess_right_btn"),
                     colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
                 ) {
-                    Text("Der", style = MaterialTheme.typography.labelLarge)
+                    Text("Derecha", style = MaterialTheme.typography.labelLarge)
                     Spacer(Modifier.width(4.dp))
                     Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "Derecha", modifier = Modifier.size(18.dp))
                 }
             }
         }
+    }
+}
+
+@Composable
+fun MemoryGameControls(
+    memory: MemoryGameState,
+    onTapTile: (Int) -> Unit,
+    onFinish: () -> Unit
+) {
+    val palette = LocalHandheldPalette.current
+    val tiles = listOf(
+        Triple(0, "Estrella", PixelSprites.STAR_SPRITE) to PixelAmber,
+        Triple(1, "Corazón", PixelSprites.HEART_SPRITE) to PixelCoral,
+        Triple(2, "Manzana", PixelSprites.APPLE_SPRITE) to PixelMint,
+        Triple(3, "Rayo", PixelSprites.BOLT_SPRITE) to PixelSky
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(palette.cardSurface)
+            .border(1.5.dp, palette.cardBorder, RoundedCornerShape(16.dp))
+            .padding(14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = "Memoria Pixel • Ronda ${memory.round}/${memory.maxRounds}",
+            style = MaterialTheme.typography.titleSmall,
+            color = palette.ink
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(memory.statusText, style = MaterialTheme.typography.bodySmall, color = palette.accent)
+        Spacer(Modifier.height(10.dp))
+
+        if (memory.finished) {
+            Button(
+                onClick = onFinish,
+                colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                modifier = Modifier.fillMaxWidth().testTag("memory_finish_btn")
+            ) {
+                Text("Terminar", style = MaterialTheme.typography.labelLarge)
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    tiles.take(2).forEach { (meta, color) ->
+                        val active = memory.showingIndex == meta.first
+                        MemoryTileButton(
+                            label = meta.second,
+                            sprite = meta.third,
+                            baseColor = color,
+                            highlighted = active,
+                            enabled = !memory.isShowingSequence,
+                            onClick = { onTapTile(meta.first) },
+                            modifier = Modifier.weight(1f).testTag("memory_tile_${meta.first}")
+                        )
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    tiles.drop(2).forEach { (meta, color) ->
+                        val active = memory.showingIndex == meta.first
+                        MemoryTileButton(
+                            label = meta.second,
+                            sprite = meta.third,
+                            baseColor = color,
+                            highlighted = active,
+                            enabled = !memory.isShowingSequence,
+                            onClick = { onTapTile(meta.first) },
+                            modifier = Modifier.weight(1f).testTag("memory_tile_${meta.first}")
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MemoryTileButton(
+    label: String,
+    sprite: List<String>,
+    baseColor: Color,
+    highlighted: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .height(54.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (highlighted) baseColor else baseColor.copy(alpha = 0.25f))
+            .border(
+                width = if (highlighted) 3.dp else 1.5.dp,
+                color = if (highlighted) Color.White else baseColor,
+                shape = RoundedCornerShape(14.dp)
+            )
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        PixelPropIcon(sprite, Modifier.size(26.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (highlighted) Color.White else LocalHandheldPalette.current.ink
+        )
     }
 }
 
@@ -320,10 +439,10 @@ fun StatsDetailDialog(
                         .padding(10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
+                    MiniStat("Monedas", "${pet.coins}")
                     MiniStat("Calidad", "${pet.careScoreAvg.toInt()}%")
-                    MiniStat("Descuidos", "${pet.careMistakes}")
                     MiniStat("Juegos", "${pet.gamesWon}/${pet.gamesPlayed}")
-                    MiniStat("Comidas", "${pet.feedsCount}")
+                    MiniStat("Muebles", "${pet.equippedFurniture.size}")
                 }
 
                 if (milestone != null && !milestone.isMaxStage) {

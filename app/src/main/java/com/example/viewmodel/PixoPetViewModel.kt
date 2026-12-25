@@ -12,6 +12,7 @@ import com.example.data.PetRepository
 import com.example.data.PixoPetDatabase
 import com.example.data.SettingsRepository
 import com.example.game.PetSimulationEngine
+import com.example.game.TickResult
 import com.example.model.ActiveBanner
 import com.example.model.AppSettings
 import com.example.model.AppTab
@@ -19,14 +20,19 @@ import com.example.model.CareSpeed
 import com.example.model.EvolutionMilestoneInfo
 import com.example.model.FallingItem
 import com.example.model.FoodItem
+import com.example.model.FurnitureItem
 import com.example.model.GuessGameState
+import com.example.model.JumpRunnerState
 import com.example.model.LcdOverlay
 import com.example.model.LifeStage
+import com.example.model.MemoryGameState
 import com.example.model.MiniGameType
 import com.example.model.PetAction
 import com.example.model.PetMood
 import com.example.model.PetSnapshot
 import com.example.model.PetSpecies
+import com.example.model.RoomTheme
+import com.example.model.RunnerObstacle
 import com.example.model.StarGameState
 import com.example.notifications.PetNotificationHelper
 import com.example.ui.theme.ShellStyle
@@ -35,10 +41,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.random.Random
 
 data class PixoPetUiState(
@@ -47,9 +53,9 @@ data class PixoPetUiState(
     val milestone: EvolutionMilestoneInfo? = null,
     val settings: AppSettings = AppSettings(),
     val currentTab: AppTab = AppTab.PET,
-    val selectedActionIndex: Int = 0,
     val activeOverlay: LcdOverlay = LcdOverlay.NONE,
     val banner: ActiveBanner? = null,
+    val speechBubble: String? = null,
     val animTick: Int = 0,
     val petOffsetFraction: Float = 0f,
     val facingRight: Boolean = true,
@@ -62,6 +68,8 @@ data class PixoPetUiState(
     val lastEvolutionTo: PetSpecies? = null,
     val guessGame: GuessGameState? = null,
     val starGame: StarGameState? = null,
+    val memoryGame: MemoryGameState? = null,
+    val runnerGame: JumpRunnerState? = null,
     val memorials: List<MemorialEntity> = emptyList(),
     val recentLogs: List<CareLogEntity> = emptyList(),
     val discoveredSpecies: Map<String, DiscoveredSpeciesEntity> = emptyMap()
@@ -74,9 +82,9 @@ class PixoPetViewModel(application: Application) : AndroidViewModel(application)
     val soundPlayer = RetroSoundPlayer(application)
 
     private val _currentTab = MutableStateFlow(AppTab.PET)
-    private val _selectedActionIndex = MutableStateFlow(0)
     private val _activeOverlay = MutableStateFlow(LcdOverlay.NONE)
     private val _banner = MutableStateFlow<ActiveBanner?>(null)
+    private val _speechBubble = MutableStateFlow<String?>(null)
     private val _animTick = MutableStateFlow(0)
     private val _petOffset = MutableStateFlow(0f)
     private val _facingRight = MutableStateFlow(true)
@@ -88,13 +96,18 @@ class PixoPetViewModel(application: Application) : AndroidViewModel(application)
     private val _lastEvolution = MutableStateFlow<Pair<PetSpecies, PetSpecies>?>(null)
     private val _guessGame = MutableStateFlow<GuessGameState?>(null)
     private val _starGame = MutableStateFlow<StarGameState?>(null)
+    private val _memoryGame = MutableStateFlow<MemoryGameState?>(null)
+    private val _runnerGame = MutableStateFlow<JumpRunnerState?>(null)
     private val _activePetEntity = MutableStateFlow<PetEntity?>(null)
     private val _isLoading = MutableStateFlow(true)
 
     private var simJob: Job? = null
     private var animJob: Job? = null
     private var starGameJob: Job? = null
+    private var memoryJob: Job? = null
+    private var runnerJob: Job? = null
     private var bannerJob: Job? = null
+    private var speechJob: Job? = null
     private var nextFallingId = 1L
     private var persistTickCounter = 0
 
@@ -102,17 +115,22 @@ class PixoPetViewModel(application: Application) : AndroidViewModel(application)
         combine(_activePetEntity, _isLoading, settingsRepository.settings) { pet, loading, settings ->
             Triple(pet, loading, settings)
         },
-        combine(_currentTab, _selectedActionIndex, _activeOverlay, _banner) { tab, idx, overlay, banner ->
-            listOf(tab, idx, overlay, banner)
+        combine(_currentTab, _activeOverlay, _banner, _speechBubble) { tab, overlay, banner, speech ->
+            arrayOf<Any?>(tab, overlay, banner, speech)
         },
         combine(_animTick, _petOffset, _facingRight, _tempMood) { tick, offset, right, temp ->
-            listOf(tick, offset, right, temp)
+            arrayOf<Any?>(tick, offset, right, temp)
         },
         combine(_activeFood, _eatingStep, _cleaningProgress, _evolutionFlash, _lastEvolution) { food, step, clean, flash, evo ->
-            arrayOf(food, step, clean, flash, evo)
+            arrayOf<Any?>(food, step, clean, flash, evo)
         },
-        combine(_guessGame, _starGame, repository.memorials, repository.recentLogs, repository.discoveredSpecies) { guess, star, memorials, logs, disc ->
-            arrayOf(guess, star, memorials, logs, disc)
+        combine(
+            combine(_guessGame, _starGame, _memoryGame, _runnerGame) { g, s, m, r -> arrayOf<Any?>(g, s, m, r) },
+            repository.memorials,
+            repository.recentLogs,
+            repository.discoveredSpecies
+        ) { games, memorials, logs, disc ->
+            arrayOf<Any?>(games, memorials, logs, disc)
         }
     ) { core, ui, motion, fx, data ->
         val petEntity = core.first
@@ -122,6 +140,7 @@ class PixoPetViewModel(application: Application) : AndroidViewModel(application)
         val snapshot = petEntity?.toSnapshot()
         val milestone = snapshot?.let { PetSimulationEngine.milestoneInfo(it, speed) }
         val lastEvo = fx[4] as? Pair<*, *>
+        val games = data[0] as Array<*>
 
         @Suppress("UNCHECKED_CAST")
         PixoPetUiState(
@@ -130,9 +149,9 @@ class PixoPetViewModel(application: Application) : AndroidViewModel(application)
             milestone = milestone,
             settings = settings,
             currentTab = ui[0] as AppTab,
-            selectedActionIndex = ui[1] as Int,
-            activeOverlay = ui[2] as LcdOverlay,
-            banner = ui[3] as ActiveBanner?,
+            activeOverlay = ui[1] as LcdOverlay,
+            banner = ui[2] as ActiveBanner?,
+            speechBubble = ui[3] as String?,
             animTick = motion[0] as Int,
             petOffsetFraction = motion[1] as Float,
             facingRight = motion[2] as Boolean,
@@ -143,11 +162,13 @@ class PixoPetViewModel(application: Application) : AndroidViewModel(application)
             evolutionFlash = fx[3] as Float,
             lastEvolutionFrom = lastEvo?.first as? PetSpecies,
             lastEvolutionTo = lastEvo?.second as? PetSpecies,
-            guessGame = data[0] as GuessGameState?,
-            starGame = data[1] as StarGameState?,
-            memorials = data[2] as List<MemorialEntity>,
-            recentLogs = data[3] as List<CareLogEntity>,
-            discoveredSpecies = (data[4] as List<DiscoveredSpeciesEntity>).associateBy { it.speciesId }
+            guessGame = games[0] as GuessGameState?,
+            starGame = games[1] as StarGameState?,
+            memoryGame = games[2] as MemoryGameState?,
+            runnerGame = games[3] as JumpRunnerState?,
+            memorials = data[1] as List<MemorialEntity>,
+            recentLogs = data[2] as List<CareLogEntity>,
+            discoveredSpecies = (data[3] as List<DiscoveredSpeciesEntity>).associateBy { it.speciesId }
         )
     }.stateIn(
         scope = viewModelScope,
@@ -222,13 +243,14 @@ class PixoPetViewModel(application: Application) : AndroidViewModel(application)
                 _animTick.value = nextTick
 
                 val pet = _activePetEntity.value
-                if (pet != null && pet.isAlive && !pet.isSleeping && _starGame.value == null && _activeOverlay.value == LcdOverlay.NONE) {
+                val inGame = _starGame.value != null || _runnerGame.value != null || _memoryGame.value != null
+                if (pet != null && pet.isAlive && !pet.isSleeping && !pet.isSick && !inGame && _activeOverlay.value == LcdOverlay.NONE) {
                     if (nextTick % 7 == 0) {
                         wanderTarget = Random.nextFloat() * 1.4f - 0.7f
                     }
                     val cur = _petOffset.value
                     val delta = wanderTarget - cur
-                    if (kotlin.math.abs(delta) > 0.05f) {
+                    if (abs(delta) > 0.05f) {
                         val step = delta.coerceIn(-0.14f, 0.14f)
                         _petOffset.value = cur + step
                         _facingRight.value = step >= 0f
@@ -238,27 +260,29 @@ class PixoPetViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private suspend fun handleSimulationEvents(result: com.example.game.TickResult) {
+    private suspend fun handleSimulationEvents(result: TickResult) {
         if (result.hatched) {
             soundPlayer.playHatch()
             repository.markSpeciesDiscovered(PetSpecies.PIPO)
-            repository.addLog("hatch", "¡${result.pet.name} ha nacido como Pipo!")
+            repository.addLog("hatch", "¡${result.pet.name} ha nacido como Pipo! (+20 monedas)")
             triggerEvolutionSequence(PetSpecies.EGG, PetSpecies.PIPO)
         } else if (result.evolvedTo != null && result.evolvedFrom != null) {
             soundPlayer.playEvolution()
             repository.recordEvolutionDiscovery(result.evolvedTo)
-            repository.addLog("evolve", "¡${result.pet.name} evolucionó a ${result.evolvedTo.displayName}!")
+            repository.addLog("evolve", "¡${result.pet.name} evolucionó a ${result.evolvedTo.displayName}! (+35 monedas)")
             triggerEvolutionSequence(result.evolvedFrom, result.evolvedTo)
         }
 
         if (result.pooped) {
             repository.addLog("poop", "${result.pet.name} dejó una sorpresa. ¡Hora de limpiar!")
+            showSpeech("¡Ups! Limpia porfa...")
         }
 
         if (result.gotSick) {
             soundPlayer.playAlert()
             repository.addLog("sick", "${result.pet.name} se ha enfermado. Necesita medicina.")
-            showBanner("¡Cuidado!", "${result.pet.name} está enfermo. Dale medicina.", isUrgent = true)
+            showSpeech("¡Ay! Me siento malito...")
+            showBanner("¡Enfermo!", "${result.pet.name} necesita medicina urgente.", isUrgent = true)
         }
 
         if (result.passedAway) {
@@ -325,128 +349,101 @@ class PixoPetViewModel(application: Application) : AndroidViewModel(application)
                 repository.savePet(result.pet)
                 handleSimulationEvents(result)
             }
-            if (!resultWillHatchSoon(updated)) {
-                showBanner("¡Calentando huevo!", "Sigue tocando para ayudar a nacer a ${current.name}.")
-            }
+            showSpeech("¡Qué calentito!")
             return
         }
 
-        if (_starGame.value != null) return
-        soundPlayer.playClick()
-        val happy = current.copy(
-            happiness = (current.happiness + 3f).coerceAtMost(100f),
-            bond = (current.bond + 1f).coerceAtMost(100f)
-        )
-        _activePetEntity.value = happy
-        _tempMood.value = PetMood.HAPPY
-        viewModelScope.launch {
-            repository.savePet(happy)
-            delay(900L)
-            if (_tempMood.value == PetMood.HAPPY) _tempMood.value = null
-        }
-    }
-
-    private fun resultWillHatchSoon(pet: PetEntity): Boolean {
-        val speed = CareSpeed.fromId(settingsRepository.settings.value.careSpeedId)
-        val threshold = (speed.eggHatchSeconds - pet.eggWarmTaps * 4L).coerceAtLeast(3L)
-        return pet.ageSeconds >= threshold - 1L
+        if (_starGame.value != null || _runnerGame.value != null) return
+        performPetting()
     }
 
     fun selectCareAction(action: PetAction) {
         val pet = _activePetEntity.value ?: return
-        _selectedActionIndex.value = action.ordinal
         if (!pet.isAlive) {
             soundPlayer.playBack()
             showBanner("En memoria de ${pet.name}", "Pulsa \"Nuevo huevo\" para comenzar una nueva vida.")
             return
         }
-        if (pet.stageName == LifeStage.EGG.name && action != PetAction.STATS) {
+        if (pet.stageName == LifeStage.EGG.name) {
             soundPlayer.playClick()
-            showBanner("Aún es un huevo", "Tócalo sobre la pantalla LCD para ayudarlo a nacer.")
-            return
-        }
-
-        soundPlayer.playClick()
-        when (action) {
-            PetAction.FEED -> _activeOverlay.value = LcdOverlay.FOOD_MENU
-            PetAction.PLAY -> _activeOverlay.value = LcdOverlay.PLAY_MENU
-            PetAction.CLEAN -> performClean()
-            PetAction.MEDICINE -> performMedicine()
-            PetAction.SLEEP -> toggleSleep()
-            PetAction.STATS -> _activeOverlay.value = LcdOverlay.STATS_SHEET
-        }
-    }
-
-    // Physical retro A / B / C buttons
-    fun onPhysicalButtonA() {
-        val star = _starGame.value
-        if (star != null && !star.finished) {
-            soundPlayer.playClick()
-            _starGame.value = star.copy(petLane = (star.petLane - 1).coerceAtLeast(0))
-            return
-        }
-        val guess = _guessGame.value
-        if (guess != null && !guess.finished && guess.petDirection == 0) {
-            submitGuess(-1)
-            return
-        }
-        soundPlayer.playClick()
-        _selectedActionIndex.value = (_selectedActionIndex.value - 1 + PetAction.entries.size) % PetAction.entries.size
-    }
-
-    fun onPhysicalButtonB() {
-        val overlay = _activeOverlay.value
-        if (overlay == LcdOverlay.EVOLUTION_SPLASH) {
-            dismissOverlay()
-            return
-        }
-        val star = _starGame.value
-        if (star != null) {
-            if (star.finished) dismissOverlay()
-            return
-        }
-        val guess = _guessGame.value
-        if (guess != null) {
-            if (guess.finished) dismissOverlay()
-            return
-        }
-        val pet = _activePetEntity.value
-        if (pet != null && !pet.isAlive) {
-            startNewEgg()
-            return
-        }
-        if (pet != null && pet.stageName == LifeStage.EGG.name) {
             onPetScreenTapped()
             return
         }
-        selectCareAction(PetAction.entries[_selectedActionIndex.value])
+
+        when (action) {
+            PetAction.FEED -> {
+                soundPlayer.playClick()
+                _activeOverlay.value = LcdOverlay.FOOD_MENU
+            }
+            PetAction.PLAY -> {
+                if (pet.isSick) {
+                    // Classic Tamagotchi behavior: refuses to play when sick!
+                    soundPlayer.playAlert()
+                    showSpeech("Estoy enfermo... dame cura primero")
+                    showBanner("¡Enfermo!", "${pet.name} no puede jugar hasta que lo cures.", isUrgent = true)
+                    return
+                }
+                if (pet.energy < 12f) {
+                    soundPlayer.playBack()
+                    showSpeech("Tengo mucho sueño...")
+                    showBanner("Cansado", "Deja que ${pet.name} descanse un poco.")
+                    return
+                }
+                soundPlayer.playClick()
+                _activeOverlay.value = LcdOverlay.PLAY_MENU
+            }
+            PetAction.PET -> performPetting()
+            PetAction.CLEAN -> performClean()
+            PetAction.MEDICINE -> performMedicine()
+            PetAction.SLEEP -> toggleSleep()
+        }
     }
 
-    fun onPhysicalButtonC() {
-        val star = _starGame.value
-        if (star != null && !star.finished) {
-            soundPlayer.playClick()
-            _starGame.value = star.copy(petLane = (star.petLane + 1).coerceAtMost(4))
-            return
-        }
-        val guess = _guessGame.value
-        if (guess != null && !guess.finished && guess.petDirection == 0) {
-            submitGuess(1)
-            return
-        }
-        if (_activeOverlay.value != LcdOverlay.NONE) {
-            soundPlayer.playBack()
-            dismissOverlay()
-            return
-        }
+    fun openStatsDialog() {
         soundPlayer.playClick()
-        _selectedActionIndex.value = (_selectedActionIndex.value + 1) % PetAction.entries.size
+        _activeOverlay.value = LcdOverlay.STATS_SHEET
+    }
+
+    private fun performPetting() {
+        val current = _activePetEntity.value ?: return
+        if (!current.isAlive || current.isSleeping) {
+            showSpeech("Zzz...")
+            return
+        }
+        if (current.isSick) {
+            soundPlayer.playAlert()
+            showSpeech("Ay... necesito medicina")
+            return
+        }
+        soundPlayer.playHappy()
+        val updated = PetSimulationEngine.applyPetting(current, System.currentTimeMillis())
+        _activePetEntity.value = updated
+        _tempMood.value = PetMood.HAPPY
+        val messages = listOf(
+            "¡Qué gusto!",
+            "¡Te quiero mucho!",
+            "¡Jijiji, más caricias!",
+            if (current.equippedFurnitureCsv.isNotBlank()) "¡Me encanta mi cuarto!" else "¡Somos mejores amigos!"
+        )
+        showSpeech(messages.random())
+        viewModelScope.launch {
+            repository.savePet(updated)
+            delay(950L)
+            if (_tempMood.value == PetMood.HAPPY) _tempMood.value = null
+        }
     }
 
     fun moveStarLane(lane: Int) {
         val star = _starGame.value ?: return
         if (star.finished) return
         _starGame.value = star.copy(petLane = lane.coerceIn(0, 4))
+    }
+
+    fun jumpRunner() {
+        val r = _runnerGame.value ?: return
+        if (r.finished || r.petY > 0.04f) return
+        soundPlayer.playClick()
+        _runnerGame.value = r.copy(velocityY = 0.145f)
     }
 
     fun feedPet(food: FoodItem) {
@@ -460,10 +457,11 @@ class PixoPetViewModel(application: Application) : AndroidViewModel(application)
         _tempMood.value = PetMood.EATING
         _petOffset.value = 0f
         _facingRight.value = false
+        showSpeech("¡Ñam, qué rico ${food.label}!")
 
         viewModelScope.launch {
             repository.savePet(updated)
-            repository.addLog("food", "${updated.name} comió ${food.label} (${food.note}).")
+            repository.addLog("food", "${updated.name} comió ${food.label} (+3 monedas).")
             for (step in 0..3) {
                 _eatingStep.value = step
                 delay(320L)
@@ -474,7 +472,7 @@ class PixoPetViewModel(application: Application) : AndroidViewModel(application)
             delay(700L)
             if (_tempMood.value == PetMood.HAPPY) _tempMood.value = null
         }
-        showBanner("¡Qué rico!", "${updated.name} disfrutó su ${food.label}.")
+        showBanner("¡Delicioso!", "${updated.name} disfrutó su ${food.label} (+3 monedas).")
     }
 
     private fun performClean() {
@@ -484,11 +482,12 @@ class PixoPetViewModel(application: Application) : AndroidViewModel(application)
         val updated = PetSimulationEngine.applyClean(current, System.currentTimeMillis())
         _activePetEntity.value = updated
         _tempMood.value = PetMood.CLEANING
+        showSpeech(if (hadPoop) "¡Todo limpito!" else "¡Qué burbujas!")
         viewModelScope.launch {
             repository.savePet(updated)
             repository.addLog(
                 "clean",
-                if (hadPoop) "Se limpió la pantalla y ${updated.name} sonríe." else "Baño de burbujas para ${updated.name}."
+                if (hadPoop) "Limpieza completada (+8 monedas)." else "Baño de burbujas para ${updated.name}."
             )
             var p = 0f
             while (p <= 1.05f) {
@@ -503,7 +502,7 @@ class PixoPetViewModel(application: Application) : AndroidViewModel(application)
         }
         showBanner(
             if (hadPoop) "¡Reluciente!" else "¡Burbujas!",
-            if (hadPoop) "Limpiaste toda la pantalla." else "${updated.name} está impecable."
+            if (hadPoop) "Limpiaste toda la pantalla (+8 monedas)." else "${updated.name} está impecable."
         )
     }
 
@@ -514,11 +513,12 @@ class PixoPetViewModel(application: Application) : AndroidViewModel(application)
         val updated = PetSimulationEngine.applyMedicine(current, System.currentTimeMillis())
         _activePetEntity.value = updated
         _tempMood.value = PetMood.HEALING
+        showSpeech(if (wasSick) "¡Uf, ya me siento mejor!" else "¡Gracias por cuidarme!")
         viewModelScope.launch {
             repository.savePet(updated)
             repository.addLog(
                 "heal",
-                if (wasSick) "${updated.name} se curó con medicina." else "${updated.name} tomó vitaminas."
+                if (wasSick) "${updated.name} se curó con medicina (+6 monedas)." else "${updated.name} tomó vitaminas."
             )
             delay(1300L)
             _tempMood.value = if (wasSick) PetMood.HAPPY else null
@@ -529,7 +529,7 @@ class PixoPetViewModel(application: Application) : AndroidViewModel(application)
         }
         showBanner(
             if (wasSick) "¡Recuperado!" else "Vitaminas",
-            if (wasSick) "${updated.name} ya se siente mucho mejor." else "Reforzaste la salud de ${updated.name}."
+            if (wasSick) "${updated.name} ya está sano de nuevo." else "Reforzaste la salud de ${updated.name}."
         )
     }
 
@@ -539,6 +539,7 @@ class PixoPetViewModel(application: Application) : AndroidViewModel(application)
         val nextSleep = !current.isSleeping
         val updated = current.copy(isSleeping = nextSleep, lastUpdatedTimestamp = System.currentTimeMillis())
         _activePetEntity.value = updated
+        showSpeech(if (nextSleep) "Buenas noches... Zzz" else "¡Buenos días!")
         viewModelScope.launch {
             repository.savePet(updated)
             repository.addLog(
@@ -546,12 +547,91 @@ class PixoPetViewModel(application: Application) : AndroidViewModel(application)
                 if (nextSleep) "${updated.name} se fue a dormir." else "${updated.name} despertó con energía."
             )
         }
-        showBanner(
-            if (nextSleep) "Buenas noches" else "¡Buenos días!",
-            if (nextSleep) "Recuperando energía mientras descansa." else "${updated.name} está listo para jugar."
-        )
     }
 
+    // ═══ SHOP: FURNITURE & ROOM THEMES ═══
+    fun buyOrToggleFurniture(item: FurnitureItem) {
+        val current = _activePetEntity.value ?: return
+        val owned = current.ownedFurnitureCsv.split(",").filter { it.isNotBlank() }.toMutableSet()
+        val equipped = current.equippedFurnitureCsv.split(",").filter { it.isNotBlank() }.toMutableSet()
+
+        if (item.id in owned) {
+            soundPlayer.playClick()
+            val added = if (item.id in equipped) {
+                equipped.remove(item.id); false
+            } else {
+                equipped.add(item.id); true
+            }
+            val updated = current.copy(equippedFurnitureCsv = equipped.joinToString(","))
+            _activePetEntity.value = updated
+            viewModelScope.launch { repository.savePet(updated) }
+            showBanner(
+                item.displayName,
+                if (added) "Colocado en la habitación de ${current.name}." else "Guardado en el almacén."
+            )
+        } else {
+            if (current.coins < item.price) {
+                soundPlayer.playMiss()
+                showBanner("Faltan monedas", "Juega minijuegos para ganar ${item.price - current.coins} monedas más.", isUrgent = true)
+                return
+            }
+            soundPlayer.playEvolution()
+            owned.add(item.id)
+            equipped.add(item.id)
+            val updated = current.copy(
+                coins = current.coins - item.price,
+                ownedFurnitureCsv = owned.joinToString(","),
+                equippedFurnitureCsv = equipped.joinToString(","),
+                happiness = (current.happiness + 12f).coerceAtMost(100f),
+                bond = (current.bond + 6f).coerceAtMost(100f)
+            )
+            _activePetEntity.value = updated
+            showSpeech("¡Gracias por el ${item.displayName}!")
+            viewModelScope.launch {
+                repository.savePet(updated)
+                repository.addLog("shop", "¡Compraste ${item.displayName} para el cuarto!")
+            }
+            showBanner("¡Comprado!", "${item.displayName} ya luce en el cuarto de ${current.name}.", isEvolution = true)
+        }
+    }
+
+    fun buyOrSelectRoomTheme(theme: RoomTheme) {
+        val current = _activePetEntity.value ?: return
+        val owned = (current.ownedRoomThemesCsv.split(",").filter { it.isNotBlank() }.toMutableSet()).apply {
+            add(RoomTheme.MEADOW.id)
+        }
+
+        if (theme.id in owned) {
+            soundPlayer.playClick()
+            val updated = current.copy(activeRoomThemeId = theme.id)
+            _activePetEntity.value = updated
+            viewModelScope.launch { repository.savePet(updated) }
+            showBanner("Fondo aplicado", "Ahora tu mascota está en ${theme.displayName}.")
+        } else {
+            if (current.coins < theme.price) {
+                soundPlayer.playMiss()
+                showBanner("Faltan monedas", "Necesitas ${theme.price - current.coins} monedas más.", isUrgent = true)
+                return
+            }
+            soundPlayer.playHappy()
+            owned.add(theme.id)
+            val updated = current.copy(
+                coins = current.coins - theme.price,
+                ownedRoomThemesCsv = owned.joinToString(","),
+                activeRoomThemeId = theme.id,
+                happiness = (current.happiness + 10f).coerceAtMost(100f)
+            )
+            _activePetEntity.value = updated
+            showSpeech("¡Qué bonito se ve el cuarto!")
+            viewModelScope.launch {
+                repository.savePet(updated)
+                repository.addLog("shop", "¡Desbloqueaste el fondo ${theme.displayName}!")
+            }
+            showBanner("¡Nuevo fondo!", "Activaste ${theme.displayName}.", isEvolution = true)
+        }
+    }
+
+    // ═══ 4 MINI-GAMES ═══
     fun startMiniGame(type: MiniGameType) {
         soundPlayer.playClick()
         when (type) {
@@ -562,6 +642,14 @@ class PixoPetViewModel(application: Application) : AndroidViewModel(application)
             MiniGameType.STAR_CATCHER -> {
                 _activeOverlay.value = LcdOverlay.STAR_GAME
                 startStarCatcherLoop()
+            }
+            MiniGameType.MEMORY_PIXEL -> {
+                _activeOverlay.value = LcdOverlay.MEMORY_GAME
+                startMemoryGame()
+            }
+            MiniGameType.JUMP_RUNNER -> {
+                _activeOverlay.value = LcdOverlay.RUNNER_GAME
+                startJumpRunnerLoop()
             }
         }
     }
@@ -584,27 +672,18 @@ class PixoPetViewModel(application: Application) : AndroidViewModel(application)
             _petOffset.value = 0f
             if (g.round >= g.totalRounds) {
                 val won = newWins >= 3
-                _guessGame.value = g.copy(
-                    petDirection = petDir,
-                    wins = newWins,
-                    lastGuessCorrect = correct,
-                    finished = true
-                )
-                applyMiniGameReward(won = won, score = newWins, gameName = "¿Izq o Der?")
+                val coins = 10 + newWins * 3
+                _guessGame.value = g.copy(petDirection = petDir, wins = newWins, lastGuessCorrect = correct, finished = true)
+                applyMiniGameReward(won = won, score = newWins, coins = coins, gameName = "¿Izq o Der?")
             } else {
-                _guessGame.value = GuessGameState(
-                    round = g.round + 1,
-                    totalRounds = g.totalRounds,
-                    wins = newWins
-                )
+                _guessGame.value = GuessGameState(round = g.round + 1, totalRounds = g.totalRounds, wins = newWins)
             }
         }
     }
 
     private fun startStarCatcherLoop() {
         starGameJob?.cancel()
-        val initial = StarGameState(petLane = 2, score = 0, missed = 0, timeLeftSeconds = 18f)
-        _starGame.value = initial
+        _starGame.value = StarGameState()
 
         starGameJob = viewModelScope.launch {
             var spawnTimer = 0f
@@ -620,15 +699,7 @@ class PixoPetViewModel(application: Application) : AndroidViewModel(application)
                 val items = state.items.toMutableList()
                 if (spawnTimer >= 0.58f) {
                     spawnTimer = 0f
-                    val isStar = Random.nextFloat() < 0.72f
-                    items.add(
-                        FallingItem(
-                            id = nextFallingId++,
-                            lane = Random.nextInt(0, 5),
-                            y = 0f,
-                            isStar = isStar
-                        )
-                    )
+                    items.add(FallingItem(id = nextFallingId++, lane = Random.nextInt(0, 5), y = 0f, isStar = Random.nextFloat() < 0.72f))
                 }
 
                 var score = state.score
@@ -644,16 +715,9 @@ class PixoPetViewModel(application: Application) : AndroidViewModel(application)
                     val newY = item.y + (if (item.isStar) 0.042f else 0.050f)
                     if (newY >= 0.86f && newY <= 1.02f && item.lane == state.petLane) {
                         if (item.isStar) {
-                            score += 1
-                            flash = 1
-                            flashTimer = 0.16f
-                            soundPlayer.playClick()
+                            score += 1; flash = 1; flashTimer = 0.16f; soundPlayer.playClick()
                         } else {
-                            missed += 1
-                            score = (score - 1).coerceAtLeast(0)
-                            flash = -1
-                            flashTimer = 0.22f
-                            soundPlayer.playMiss()
+                            missed += 1; score = (score - 1).coerceAtLeast(0); flash = -1; flashTimer = 0.22f; soundPlayer.playMiss()
                         }
                     } else if (newY < 1.05f) {
                         remainingItems.add(item.copy(y = newY))
@@ -662,49 +726,179 @@ class PixoPetViewModel(application: Application) : AndroidViewModel(application)
 
                 if (nextTime <= 0f) {
                     val won = score >= 6
-                    _starGame.value = state.copy(
-                        score = score,
-                        missed = missed,
-                        timeLeftSeconds = 0f,
-                        items = emptyList(),
-                        finished = true,
-                        lastCatchFlash = 0
-                    )
+                    val coins = 12 + score * 2
+                    _starGame.value = state.copy(score = score, missed = missed, timeLeftSeconds = 0f, items = emptyList(), finished = true, lastCatchFlash = 0)
                     if (won) soundPlayer.playHappy() else soundPlayer.playClean()
-                    applyMiniGameReward(won = won, score = score, gameName = "Atrapa Estrellas")
+                    applyMiniGameReward(won = won, score = score, coins = coins, gameName = "Atrapa Estrellas")
                     break
                 } else {
-                    _starGame.value = state.copy(
-                        score = score,
-                        missed = missed,
-                        timeLeftSeconds = nextTime,
-                        items = remainingItems,
-                        lastCatchFlash = flash
+                    _starGame.value = state.copy(score = score, missed = missed, timeLeftSeconds = nextTime, items = remainingItems, lastCatchFlash = flash)
+                }
+            }
+        }
+    }
+
+    private fun startMemoryGame() {
+        memoryJob?.cancel()
+        val firstSeq = listOf(Random.nextInt(0, 4), Random.nextInt(0, 4))
+        _memoryGame.value = MemoryGameState(sequence = firstSeq, round = 1, maxRounds = 4, isShowingSequence = true)
+        playMemorySequence(firstSeq)
+    }
+
+    private fun playMemorySequence(seq: List<Int>) {
+        memoryJob?.cancel()
+        memoryJob = viewModelScope.launch {
+            _memoryGame.value = _memoryGame.value?.copy(isShowingSequence = true, showingIndex = -1, statusText = "¡Observa la secuencia!")
+            delay(450L)
+            for (tile in seq) {
+                _memoryGame.value = _memoryGame.value?.copy(showingIndex = tile)
+                soundPlayer.playClick()
+                delay(420L)
+                _memoryGame.value = _memoryGame.value?.copy(showingIndex = -1)
+                delay(200L)
+            }
+            _memoryGame.value = _memoryGame.value?.copy(isShowingSequence = false, playerInput = emptyList(), statusText = "¡Tu turno!")
+        }
+    }
+
+    fun tapMemoryTile(tile: Int) {
+        val m = _memoryGame.value ?: return
+        if (m.finished || m.isShowingSequence) return
+        val expected = m.sequence.getOrNull(m.playerInput.size) ?: return
+        if (tile == expected) {
+            soundPlayer.playClick()
+            val newInput = m.playerInput + tile
+            if (newInput.size == m.sequence.size) {
+                if (m.round >= m.maxRounds) {
+                    soundPlayer.playHappy()
+                    _memoryGame.value = m.copy(playerInput = newInput, won = true, finished = true, statusText = "¡Memoria perfecta!")
+                    viewModelScope.launch {
+                        applyMiniGameReward(won = true, score = m.maxRounds, coins = 32, gameName = "Memoria Pixel")
+                    }
+                } else {
+                    val nextSeq = m.sequence + Random.nextInt(0, 4)
+                    _memoryGame.value = m.copy(sequence = nextSeq, playerInput = emptyList(), round = m.round + 1, statusText = "¡Bien! Siguiente nivel...")
+                    playMemorySequence(nextSeq)
+                }
+            } else {
+                _memoryGame.value = m.copy(playerInput = newInput)
+            }
+        } else {
+            soundPlayer.playMiss()
+            val coins = 8 + (m.round - 1) * 5
+            _memoryGame.value = m.copy(won = false, finished = true, statusText = "¡Casi! Llegaste a ronda ${m.round}")
+            viewModelScope.launch {
+                applyMiniGameReward(won = m.round >= 3, score = m.round, coins = coins, gameName = "Memoria Pixel")
+            }
+        }
+    }
+
+    private fun startJumpRunnerLoop() {
+        runnerJob?.cancel()
+        _runnerGame.value = JumpRunnerState()
+
+        runnerJob = viewModelScope.launch {
+            var spawnTimer = 0f
+            var flashTimer = 0f
+            val dt = 0.045f
+            while (true) {
+                delay(45L)
+                val s = _runnerGame.value ?: break
+                if (s.finished) break
+
+                val nextTime = (s.timeLeftSeconds - dt).coerceAtLeast(0f)
+                var petY = s.petY + s.velocityY
+                var vel = s.velocityY - 0.0175f
+                if (petY <= 0f) {
+                    petY = 0f
+                    vel = 0f
+                }
+
+                spawnTimer += dt
+                val obs = s.obstacles.toMutableList()
+                if (spawnTimer >= 1.15f) {
+                    spawnTimer = 0f
+                    val isCoin = Random.nextFloat() < 0.42f
+                    obs.add(RunnerObstacle(id = nextFallingId++, x = 1.05f, isCoin = isCoin))
+                }
+
+                var score = s.score
+                var coinsCaught = s.coinsCaught
+                var lives = s.lives
+                var flash = s.hitFlash
+                if (flashTimer > 0f) {
+                    flashTimer -= dt
+                    if (flashTimer <= 0f) flash = 0
+                }
+
+                val remaining = mutableListOf<RunnerObstacle>()
+                for (ob in obs) {
+                    val nx = ob.x - 0.033f
+                    val hitsPet = nx in 0.14f..0.29f
+                    if (hitsPet) {
+                        if (ob.isCoin && petY >= 0.25f) {
+                            coinsCaught += 1
+                            score += 2
+                            flash = 1
+                            flashTimer = 0.16f
+                            soundPlayer.playHappy()
+                            continue
+                        } else if (!ob.isCoin && petY < 0.22f) {
+                            lives -= 1
+                            flash = -1
+                            flashTimer = 0.22f
+                            soundPlayer.playMiss()
+                            continue
+                        }
+                    }
+                    if (nx > -0.1f) {
+                        remaining.add(ob.copy(x = nx))
+                    } else if (!ob.isCoin) {
+                        score += 1
+                    }
+                }
+
+                if (nextTime <= 0f || lives <= 0) {
+                    val won = lives > 0
+                    val earnedCoins = 10 + coinsCaught * 4 + score
+                    _runnerGame.value = s.copy(
+                        petY = petY, velocityY = vel, score = score, coinsCaught = coinsCaught,
+                        lives = lives.coerceAtLeast(0), timeLeftSeconds = nextTime,
+                        obstacles = emptyList(), hitFlash = 0, finished = true
+                    )
+                    if (won) soundPlayer.playHappy() else soundPlayer.playMiss()
+                    applyMiniGameReward(won = won, score = score, coins = earnedCoins, gameName = "Carrera Saltos")
+                    break
+                } else {
+                    _runnerGame.value = s.copy(
+                        petY = petY, velocityY = vel, score = score, coinsCaught = coinsCaught,
+                        lives = lives, timeLeftSeconds = nextTime, obstacles = remaining, hitFlash = flash
                     )
                 }
             }
         }
     }
 
-    private suspend fun applyMiniGameReward(won: Boolean, score: Int, gameName: String) {
+    private suspend fun applyMiniGameReward(won: Boolean, score: Int, coins: Int, gameName: String) {
         val current = _activePetEntity.value ?: return
-        val updated = PetSimulationEngine.applyGameReward(current, won, score, System.currentTimeMillis())
+        val updated = PetSimulationEngine.applyGameReward(current, won, score, coins, System.currentTimeMillis())
         _activePetEntity.value = updated
         repository.savePet(updated)
-        repository.addLog(
-            "play",
-            if (won) "¡${updated.name} ganó en $gameName ($score pts)!" else "${updated.name} jugó $gameName ($score pts)."
-        )
+        repository.addLog("play", "${updated.name} jugó $gameName (+$coins monedas).")
         showBanner(
-            if (won) "¡Victoria!" else "¡Buen juego!",
-            "${updated.name} está más feliz (+vínculo)."
+            if (won) "¡Victoria!" else "¡Buen intento!",
+            "Ganaste +$coins monedas y subió su felicidad."
         )
     }
 
     fun dismissOverlay() {
         starGameJob?.cancel()
+        memoryJob?.cancel()
+        runnerJob?.cancel()
         _starGame.value = null
         _guessGame.value = null
+        _memoryGame.value = null
+        _runnerGame.value = null
         _activeOverlay.value = LcdOverlay.NONE
     }
 
@@ -751,13 +945,20 @@ class PixoPetViewModel(application: Application) : AndroidViewModel(application)
                     )
                 )
             }
-            val egg = PetEntity.createNewEgg(name = name.trim().ifEmpty { "Pixo" }.take(12))
+            val egg = PetEntity.createNewEgg(
+                name = name.trim().ifEmpty { "Pixo" }.take(12),
+                carryCoins = prev?.coins ?: 60,
+                carryOwnedFurnitureCsv = prev?.ownedFurnitureCsv ?: "",
+                carryEquippedFurnitureCsv = prev?.equippedFurnitureCsv ?: "",
+                carryRoomThemeId = prev?.activeRoomThemeId ?: RoomTheme.MEADOW.id,
+                carryOwnedRoomThemesCsv = prev?.ownedRoomThemesCsv ?: RoomTheme.MEADOW.id
+            )
             repository.clearLogs()
             repository.savePet(egg)
             repository.addLog("egg", "Un nuevo huevo ha comenzado a incubarse.")
             _activePetEntity.value = egg
             _currentTab.value = AppTab.PET
-            showBanner("¡Nuevo huevo!", "Tócalo para darle calor y verlo nacer.")
+            showBanner("¡Nuevo huevo!", "Conservas tus monedas y muebles. ¡Dale calor!")
         }
     }
 
@@ -780,11 +981,7 @@ class PixoPetViewModel(application: Application) : AndroidViewModel(application)
     fun setNotificationsEnabled(enabled: Boolean) {
         soundPlayer.playClick()
         settingsRepository.setNotificationsEnabled(enabled)
-        if (!enabled) {
-            PetNotificationHelper.cancelReminders(getApplication())
-        } else {
-            scheduleBackgroundReminder()
-        }
+        if (!enabled) PetNotificationHelper.cancelReminders(getApplication()) else scheduleBackgroundReminder()
     }
 
     fun setSoundEnabled(enabled: Boolean) {
@@ -799,10 +996,7 @@ class PixoPetViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun testSound() {
-        val wasEnabled = soundPlayer.enabled
-        if (!wasEnabled) {
-            setSoundEnabled(true)
-        }
+        if (!soundPlayer.enabled) setSoundEnabled(true)
         soundPlayer.playEvolution()
         showBanner("Sonido retro", "Reproduciendo melodía de prueba 8-bit.")
     }
@@ -862,30 +1056,25 @@ class PixoPetViewModel(application: Application) : AndroidViewModel(application)
         if (!pet.isAlive) return
         val speed = CareSpeed.fromId(settings.careSpeedId)
         val (delayMins, message) = PetSimulationEngine.estimateMinutesUntilAttention(pet, speed)
-        PetNotificationHelper.scheduleReminder(
-            context = getApplication(),
-            delayMinutes = delayMins,
-            title = "¡${pet.name} necesita atención!",
-            message = message
-        )
+        PetNotificationHelper.scheduleReminder(getApplication(), delayMins, "¡${pet.name} necesita atención!", message)
     }
 
-    private fun showBanner(
-        title: String,
-        message: String,
-        isUrgent: Boolean = false,
-        isEvolution: Boolean = false
-    ) {
+    private fun showBanner(title: String, message: String, isUrgent: Boolean = false, isEvolution: Boolean = false) {
         bannerJob?.cancel()
         _banner.value = ActiveBanner(title, message, isUrgent, isEvolution)
         bannerJob = viewModelScope.launch {
-            delay(3800L)
+            delay(3600L)
             _banner.value = null
         }
     }
 
-    fun dismissBanner() {
-        _banner.value = null
+    private fun showSpeech(text: String) {
+        speechJob?.cancel()
+        _speechBubble.value = text
+        speechJob = viewModelScope.launch {
+            delay(2800L)
+            _speechBubble.value = null
+        }
     }
 
     override fun onCleared() {

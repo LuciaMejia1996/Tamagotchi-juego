@@ -4,6 +4,7 @@ import com.example.data.PetEntity
 import com.example.model.CareSpeed
 import com.example.model.EvolutionMilestoneInfo
 import com.example.model.FoodItem
+import com.example.model.FurnitureItem
 import com.example.model.LifeStage
 import com.example.model.PetSnapshot
 import com.example.model.PetSpecies
@@ -35,7 +36,7 @@ object PetSimulationEngine {
             return TickResult(current.copy(lastUpdatedTimestamp = nowMillis))
         }
 
-        val dt = min(elapsedSeconds, 60f * 60f * 48f) // cap catch-up at 48h
+        val dt = min(elapsedSeconds, 60f * 60f * 48f)
         val startHunger = current.hunger
         val startPoops = current.poopCount
         val startSick = current.isSick
@@ -48,7 +49,6 @@ object PetSimulationEngine {
         var gotSick = false
         var pooped = false
 
-        // Sub-step large offline elapsed chunks cleanly so evolution/death milestones trigger accurately
         val stepSize = if (dt > 10f) 5f else dt
         var remaining = dt
         var ageFraction = 0f
@@ -59,11 +59,12 @@ object PetSimulationEngine {
 
             val stage = runCatching { LifeStage.valueOf(pet.stageName) }.getOrDefault(LifeStage.EGG)
             val prevSpecies = PetSpecies.fromId(pet.speciesId)
+            val equipped = pet.equippedFurnitureCsv.split(",").filter { it.isNotBlank() }.toSet()
 
             ageFraction += chunk * speed.ageMultiplier
             val wholeAge = ageFraction.toLong()
             ageFraction -= wholeAge
-            var nextAge = pet.ageSeconds + wholeAge
+            val nextAge = pet.ageSeconds + wholeAge
 
             if (stage == LifeStage.EGG) {
                 val hatchThreshold = (speed.eggHatchSeconds - pet.eggWarmTaps * 4L).coerceAtLeast(3L)
@@ -80,6 +81,7 @@ object PetSimulationEngine {
                         health = 100f,
                         energy = 95f,
                         cleanliness = 100f,
+                        coins = pet.coins + 20,
                         poopCount = 0,
                         isSick = false,
                         isSleeping = false,
@@ -91,7 +93,13 @@ object PetSimulationEngine {
                 continue
             }
 
-            // Decay rates per second (tuned for ACTIVE speed = 1.0f)
+            // Passive furniture perks
+            val hasPlant = FurnitureItem.PLANT.id in equipped
+            val hasCushion = FurnitureItem.CUSHION.id in equipped
+            val hasBookshelf = FurnitureItem.BOOKSHELF.id in equipped
+            val hasArcade = FurnitureItem.ARCADE.id in equipped
+            val hasAquarium = FurnitureItem.AQUARIUM.id in equipped
+
             val sleepFactor = if (pet.isSleeping) 0.35f else 1.0f
             val stageDecayFactor = when (stage) {
                 LifeStage.BABY -> 1.25f
@@ -104,9 +112,11 @@ object PetSimulationEngine {
             val m = speed.decayMultiplier * stageDecayFactor
 
             var hunger = pet.hunger - 0.145f * m * sleepFactor * chunk
-            var happiness = pet.happiness - 0.115f * m * sleepFactor * chunk
+            val happyFurnitureBonus = (if (hasArcade) 0.045f else 0f) + (if (hasAquarium) 0.025f else 0f)
+            var happiness = pet.happiness - (0.115f * m * sleepFactor - happyFurnitureBonus) * chunk
+            val sleepGainRate = if (hasCushion) 0.82f else 0.55f
             var energy = if (pet.isSleeping) {
-                pet.energy + 0.55f * max(speed.decayMultiplier, 0.8f) * chunk
+                pet.energy + sleepGainRate * max(speed.decayMultiplier, 0.8f) * chunk
             } else {
                 pet.energy - 0.095f * m * chunk
             }
@@ -135,7 +145,6 @@ object PetSimulationEngine {
             energy = energy.coerceIn(0f, 100f)
             cleanliness = cleanliness.coerceIn(0f, 100f)
 
-            // Poop accumulation when awake & digesting
             if (!isSleeping) {
                 poopTimer += chunk * m
                 val poopInterval = 110f
@@ -147,7 +156,6 @@ object PetSimulationEngine {
                 }
             }
 
-            // Health penalties when neglected
             var neglectRate = 0f
             if (hunger < 18f) neglectRate += 0.24f
             if (hunger <= 0.1f) neglectRate += 0.26f
@@ -160,13 +168,11 @@ object PetSimulationEngine {
             if (neglectRate > 0f) {
                 health -= neglectRate * m * chunk
             } else if (hunger >= 60f && happiness >= 55f && poopCount == 0 && !isSick && energy >= 35f) {
-                // Slow gentle natural health regeneration when thriving
-                health += 0.06f * chunk
+                health += (0.06f + if (hasPlant) 0.04f else 0f) * chunk
             }
 
             health = health.coerceIn(0f, 100f)
 
-            // Sickness trigger from poor hygiene, low hunger, or excess treats
             val sickRisk = (poopCount >= 3 || cleanliness < 18f || (hunger < 10f && health < 65f) || health < 42f)
             if (!isSick && sickRisk) {
                 sickTimer += chunk * m
@@ -180,7 +186,6 @@ object PetSimulationEngine {
                 sickTimer = max(0f, sickTimer - chunk * 0.5f)
             }
 
-            // Track care mistakes and critical grace window before passing away
             val isCritical = health <= 0.5f || (hunger <= 0.5f && health < 28f) || (isSick && health < 22f)
             if (isCritical) {
                 val prevCrit = criticalSeconds
@@ -192,19 +197,17 @@ object PetSimulationEngine {
                 criticalSeconds = max(0f, criticalSeconds - chunk * 0.8f)
             }
 
-            // Bond gently grows while well cared for
             if (hunger >= 55f && happiness >= 55f && health >= 65f && !isSick) {
-                bond = (bond + 0.025f * chunk).coerceAtMost(100f)
+                val bondBonus = (if (hasBookshelf) 0.02f else 0f) + (if (hasAquarium) 0.02f else 0f)
+                bond = (bond + (0.025f + bondBonus) * chunk).coerceAtMost(100f)
             } else if (health < 30f || hunger < 10f) {
                 bond = (bond - 0.03f * chunk).coerceAtLeast(0f)
             }
 
-            // Care quality rolling average (weighted toward hunger, happiness, health)
             val instantCare = hunger * 0.34f + happiness * 0.30f + health * 0.36f
             val newAccum = pet.careScoreAccum + instantCare * (chunk / 5f)
             val newSamples = pet.careScoreSamples + 1L
 
-            // Check passing away condition
             val elderMaxLife = when (speed) {
                 CareSpeed.CLASSIC -> 60L * 60L * 24L * 14L
                 CareSpeed.ACTIVE -> 60L * 90L
@@ -246,7 +249,6 @@ object PetSimulationEngine {
                 break
             }
 
-            // Save updated values before checking evolution
             pet = pet.copy(
                 hunger = hunger,
                 happiness = happiness,
@@ -267,7 +269,6 @@ object PetSimulationEngine {
                 sleepRecoveryAccum = sleepRecovery
             )
 
-            // Check age milestone evolution
             val nextEvolution = evaluateEvolution(pet, speed)
             if (nextEvolution != null && nextEvolution != prevSpecies) {
                 evolvedFrom = prevSpecies
@@ -278,6 +279,7 @@ object PetSimulationEngine {
                     health = (pet.health + 18f).coerceAtMost(100f),
                     energy = (pet.energy + 15f).coerceAtMost(100f),
                     happiness = (pet.happiness + 12f).coerceAtMost(100f),
+                    coins = pet.coins + 35,
                     isSleeping = false
                 )
             }
@@ -341,8 +343,11 @@ object PetSimulationEngine {
     }
 
     fun predictChildEvolution(snapshot: PetSnapshot): PetSpecies {
-        val vibrant = snapshot.health >= 65f && snapshot.hunger >= 55f && snapshot.careMistakes <= 1
-        return if (vibrant) PetSpecies.SOLI else PetSpecies.NUBI
+        return when {
+            snapshot.happiness >= 75f && snapshot.treatsCount >= 1 && snapshot.health >= 55f -> PetSpecies.MOCHI
+            snapshot.health >= 65f && snapshot.hunger >= 55f && snapshot.careMistakes <= 1 -> PetSpecies.SOLI
+            else -> PetSpecies.NUBI
+        }
     }
 
     fun predictAdultEvolution(
@@ -351,8 +356,15 @@ object PetSimulationEngine {
     ): PetSpecies {
         return when {
             snapshot.careMistakes >= 3 || snapshot.health < 45f -> PetSpecies.CHISPA
+            snapshot.gamesWon >= 3 && snapshot.happiness >= 70f && snapshot.bond >= 35f -> PetSpecies.ASTRO
             avgCare >= 74f && snapshot.hunger >= 60f && snapshot.happiness >= 65f && snapshot.health >= 70f && snapshot.careMistakes <= 1 -> {
                 PetSpecies.AURELIO
+            }
+            snapshot.equippedFurniture.isNotEmpty() && snapshot.health >= 68f && snapshot.bond >= 28f -> {
+                PetSpecies.KITSU
+            }
+            snapshot.cleanliness >= 85f && snapshot.cleanCount >= 2 && snapshot.poopCount == 0 -> {
+                PetSpecies.PINGU
             }
             snapshot.happiness >= 62f && (snapshot.gamesWon >= 1 || snapshot.gamesPlayed >= 2) -> {
                 PetSpecies.BAMBU
@@ -441,24 +453,32 @@ object PetSimulationEngine {
         val newHappiness = (pet.happiness + food.happinessGain).coerceIn(0f, 100f)
         val newHealth = (pet.health + food.healthDelta + excessTreatsPenalty).coerceIn(0f, 100f)
         val newEnergy = (pet.energy + food.energyGain).coerceIn(0f, 100f)
-        val newBond = (pet.bond + if (food == FoodItem.CAKE) 3f else 2f).coerceIn(0f, 100f)
+        val newBond = (pet.bond + if (food.isTreat) 3f else 2f).coerceIn(0f, 100f)
         return pet.copy(
             hunger = newHunger,
             happiness = newHappiness,
             health = newHealth,
             energy = newEnergy,
             bond = newBond,
+            coins = pet.coins + 3,
             feedsCount = pet.feedsCount + 1,
-            treatsCount = pet.treatsCount + if (food == FoodItem.CAKE) 1 else 0,
+            treatsCount = pet.treatsCount + if (food.isTreat) 1 else 0,
             isSleeping = false,
             lastUpdatedTimestamp = nowMillis
         )
     }
 
-    fun applyGameReward(pet: PetEntity, won: Boolean, bonusScore: Int = 0, nowMillis: Long): PetEntity {
-        val happyGain = (if (won) 24f else 12f) + (bonusScore * 1.5f).coerceAtMost(12f)
-        val energyCost = 10f
-        val hungerCost = 6f
+    fun applyPetting(pet: PetEntity, nowMillis: Long): PetEntity = pet.copy(
+        happiness = (pet.happiness + 8f).coerceIn(0f, 100f),
+        bond = (pet.bond + 4f).coerceIn(0f, 100f),
+        coins = pet.coins + 2,
+        lastUpdatedTimestamp = nowMillis
+    )
+
+    fun applyGameReward(pet: PetEntity, won: Boolean, bonusScore: Int = 0, coinsEarned: Int, nowMillis: Long): PetEntity {
+        val happyGain = (if (won) 24f else 12f) + (bonusScore * 1.4f).coerceAtMost(12f)
+        val energyCost = 9f
+        val hungerCost = 5f
         val healthBonus = if (won) 4f else 1f
         return pet.copy(
             happiness = (pet.happiness + happyGain).coerceIn(0f, 100f),
@@ -466,6 +486,7 @@ object PetSimulationEngine {
             hunger = (pet.hunger - hungerCost).coerceIn(0f, 100f),
             health = (pet.health + healthBonus).coerceIn(0f, 100f),
             bond = (pet.bond + if (won) 6f else 3f).coerceIn(0f, 100f),
+            coins = pet.coins + coinsEarned.coerceAtLeast(5),
             gamesPlayed = pet.gamesPlayed + 1,
             gamesWon = pet.gamesWon + if (won) 1 else 0,
             isSleeping = false,
@@ -478,6 +499,7 @@ object PetSimulationEngine {
         cleanliness = 100f,
         happiness = (pet.happiness + if (pet.poopCount > 0) 14f else 6f).coerceIn(0f, 100f),
         health = (pet.health + if (pet.poopCount > 0) 6f else 2f).coerceIn(0f, 100f),
+        coins = pet.coins + if (pet.poopCount > 0) 8 else 2,
         cleanCount = pet.cleanCount + 1,
         poopTimerSeconds = 0f,
         isSleeping = false,
@@ -488,6 +510,7 @@ object PetSimulationEngine {
         isSick = false,
         health = (pet.health + if (pet.isSick) 34f else 12f).coerceIn(0f, 100f),
         happiness = (pet.happiness + if (pet.isSick) 8f else -2f).coerceIn(0f, 100f),
+        coins = pet.coins + if (pet.isSick) 6 else 0,
         criticalSeconds = 0f,
         sickTimerSeconds = 0f,
         healCount = pet.healCount + 1,
